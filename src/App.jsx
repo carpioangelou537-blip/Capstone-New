@@ -65,6 +65,11 @@ export default function App() {
     skillsHistory,
     skillRecommendations,
     adminActivityLogs,
+    verificationDocuments,
+    aiAnalyticsRuns,
+    curriculumCourses,
+    alignmentLabels,
+    employabilityPredictions,
     setAlumni,
     setJobs,
     setEvents,
@@ -72,6 +77,10 @@ export default function App() {
     setSurveyResponses,
     setSkillRecommendations,
     setAdminActivityLogs,
+    setAiAnalyticsRuns,
+    setCurriculumCourses,
+    setAlignmentLabels,
+    setEmployabilityPredictions,
     dbStatus,
     alumniReady,
     alumniLoadError,
@@ -174,6 +183,18 @@ export default function App() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2800);
   }
 
+  async function handleVerificationDocumentUpload(file, documentType) {
+    if (!user?.id) throw new Error("Sign in to upload a verification document.");
+    try {
+      await api.uploadVerificationDocument(user.id, file, documentType);
+      setRefresh((key) => key + 1);
+      addToast("Verification document uploaded.");
+    } catch (error) {
+      console.error("Could not upload the verification document.", error);
+      throw error;
+    }
+  }
+
   async function ensureAlumnusRow(u) {
     const r = userRole(u);
     if (r === "admin") return;
@@ -189,6 +210,7 @@ export default function App() {
         const patch = {};
         if (u.email && existing.email !== u.email) patch.email = u.email;
         if (!existing.gradYear && metadataGradYear) patch.gradYear = metadataGradYear;
+        if (!existing.schoolId && meta.schoolId) patch.schoolId = meta.schoolId;
         if (Object.keys(patch).length > 0) {
           await api.updateAlumnus(existing.id, patch);
           setRefresh((k) => k + 1);
@@ -203,6 +225,7 @@ export default function App() {
             userId: u.id,
             email: u.email || "",
             ...(!unlinked.gradYear && metadataGradYear ? { gradYear: metadataGradYear } : {}),
+            ...(!unlinked.schoolId && meta.schoolId ? { schoolId: meta.schoolId } : {}),
           });
           addToast(`Welcome back, ${displayName} — your account is linked.`);
           setRefresh((k) => k + 1);
@@ -216,6 +239,7 @@ export default function App() {
         email: u.email || "",
         program: meta.program || PROGRAM_OPTIONS[0],
         gradYear: metadataGradYear,
+        schoolId: meta.schoolId || "",
         dateOfBirth: meta.dateOfBirth || "",
         contactNumber: meta.contactNumber || "",
         address: meta.address || "",
@@ -318,6 +342,7 @@ export default function App() {
       lastName: form.lastName,
       program: form.program,
       gradYear: form.gradYear,
+      schoolId: form.schoolId || "",
     };
     const res = await api.signUp(form.email, form.password, metadata);
     if (res.error) {
@@ -661,6 +686,67 @@ export default function App() {
       addToast("Notification deleted.");
       return true;
     },
+    async saveAiAnalyticsRun(run) {
+      try {
+        const saved = await api.insertAiAnalyticsRun(run);
+        setAiAnalyticsRuns((runs) => [saved, ...runs].slice(0, 100));
+        return saved;
+      } catch (error) {
+        console.error("Could not save the AI analytics run.", error);
+        throw error;
+      }
+    },
+    async addCurriculumCourse(course) {
+      try {
+        const saved = await api.insertCurriculumCourse({ ...course, createdBy: user?.id });
+        setCurriculumCourses((courses) => [...courses, saved].sort((left, right) => (
+          left.program.localeCompare(right.program) || left.title.localeCompare(right.title)
+        )));
+        addToast("Curriculum course saved for job-course alignment.");
+      } catch (error) {
+        console.error("Could not save the curriculum course.", error);
+        addToast(`Could not save the curriculum course: ${error.message || "database request failed."}`);
+        throw error;
+      }
+    },
+    async removeCurriculumCourse(id) {
+      try {
+        await api.deleteCurriculumCourse(id);
+        setCurriculumCourses((courses) => courses.filter((course) => course.id !== id));
+        addToast("Curriculum course removed.");
+      } catch (error) {
+        console.error("Could not remove the curriculum course.", error);
+        addToast(`Could not remove the curriculum course: ${error.message || "database request failed."}`);
+        throw error;
+      }
+    },
+    async saveAlignmentLabel(userId, label) {
+      try {
+        const saved = await api.upsertAlumniAlignmentLabel(userId, label, user?.id);
+        setAlignmentLabels((labels) => [
+          saved,
+          ...labels.filter((item) => item.userId !== saved.userId),
+        ]);
+        addToast("Manual alignment label saved for CART training.");
+      } catch (error) {
+        console.error("Could not save the manual alignment label.", error);
+        addToast(`Could not save the alignment label: ${error.message || "database request failed."}`);
+        throw error;
+      }
+    },
+    async saveEmployabilityPredictions(runId, predictions) {
+      try {
+        const saved = await api.upsertEmployabilityPredictions(runId, predictions);
+        setEmployabilityPredictions((current) => [
+          ...saved,
+          ...current.filter((item) => !saved.some((record) => record.userId === item.userId)),
+        ]);
+        return saved;
+      } catch (error) {
+        console.error("Could not save employability predictions.", error);
+        throw error;
+      }
+    },
   };
 
   const domain = {
@@ -672,6 +758,11 @@ export default function App() {
     skillsHistory,
     skillRecommendations,
     adminActivityLogs,
+    verificationDocuments,
+    aiAnalyticsRuns,
+    curriculumCourses,
+    alignmentLabels,
+    employabilityPredictions,
     actions,
   };
 
@@ -699,7 +790,13 @@ export default function App() {
       />
     );
   } else if (page === "pending") {
-    body = <PendingVerificationPage onLogout={handleLogout} />;
+    body = (
+      <PendingVerificationPage
+        onLogout={handleLogout}
+        documents={verificationDocuments}
+        onUpload={handleVerificationDocumentUpload}
+      />
+    );
   } else if (page === "rejected") {
     body = <RejectedVerificationPage onLogout={handleLogout} />;
   } else if (page === "forgot-password") {

@@ -57,7 +57,14 @@ function tokens(text) {
 }
 
 function profileText(person) {
-  return clean([person.program, ...(person.skills || [])].join(" "));
+  return clean([
+    person.program,
+    person.jobTitle,
+    person.years,
+    person.employed,
+    person.gradYear,
+    ...(person.skills || []),
+  ].join(" "));
 }
 
 function uniqueNormalizedSkills(skills) {
@@ -410,11 +417,14 @@ function trainLogistic(vectors, labels, features) {
 }
 
 function predictLogistic(model, vector) {
+  const probability = predictLogisticProbability(model, vector);
+  return probability >= 0.5 ? model.positive : model.negative;
+}
+
+function predictLogisticProbability(model, vector) {
   let logit = model.bias;
   for (const [word, value] of vector) logit += (model.weights.get(word) || 0) * value;
-  return 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, logit)))) >= 0.5
-    ? model.positive
-    : model.negative;
+  return 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, logit))));
 }
 
 function foldsFor(labels) {
@@ -442,7 +452,15 @@ function foldsFor(labels) {
   return folds;
 }
 
-function classifierReport(records, labels, texts, kind, labelRule) {
+function classifierReport(
+  records,
+  labels,
+  texts,
+  kind,
+  labelRule,
+  populationRecords = records,
+  populationTexts = texts,
+) {
   const counts = Object.fromEntries([...new Set(labels)].sort().map(
     (label) => [label, labels.filter((item) => item === label).length],
   ));
@@ -501,6 +519,29 @@ function classifierReport(records, labels, texts, kind, labelRule) {
     macroRecall += recall / classNames.length;
     macroF1 += (precision + recall ? 2 * precision * recall / (precision + recall) : 0) / classNames.length;
   }
+  const fullTrainingData = vectorize(texts);
+  const fullModel = kind === "cart"
+    ? trainTree(fullTrainingData.vectors, labels, fullTrainingData.vocabulary)
+    : trainLogistic(fullTrainingData.vectors, labels, fullTrainingData.vocabulary);
+  const populationPredictions = fullTrainingData.transform(populationTexts).map((vector, index) => {
+    const prediction = kind === "cart"
+      ? predictTree(fullModel, vector)
+      : predictLogistic(fullModel, vector);
+    const person = populationRecords[index];
+    const positiveProbability = kind === "logistic"
+      ? predictLogisticProbability(fullModel, vector)
+      : null;
+    return {
+      alumniId: String(person.id || ""),
+      userId: person.userId || "",
+      predicted: prediction,
+      ...(kind === "logistic" ? {
+        employedProbability: Number((
+          fullModel.positive === "Employed" ? positiveProbability : 1 - positiveProbability
+        ).toFixed(4)),
+      } : {}),
+    };
+  });
   return {
     ...base,
     status: "trained",
@@ -512,6 +553,7 @@ function classifierReport(records, labels, texts, kind, labelRule) {
       f1Macro: macroF1,
       confusionMatrix: { labels: classNames, values: confusion },
     },
+    populationPredictions,
     predictions: records.map((record, index) => ({
       alumniId: String(record.id || ""),
       userId: record.userId || "",
@@ -522,7 +564,7 @@ function classifierReport(records, labels, texts, kind, labelRule) {
   };
 }
 
-function clusterReport(records) {
+function clusterReport(records, jobs = []) {
   const usable = records.filter((record) => profileText(record));
   if (usable.length < 3) {
     return {
@@ -530,16 +572,37 @@ function clusterReport(records) {
       sampleCount: usable.length,
       message: "At least 3 alumni with profile or career data are needed to cluster.",
       silhouetteScore: null,
+      clusters: [],
       assignments: [],
     };
   }
-  const { vectors } = vectorize(usable.map(profileText));
+  const { vectors: textVectors } = vectorize(usable.map(profileText));
+  const numericFields = ["years", "gradYear"].map((field) => {
+    const values = usable.map((record) => {
+      const value = Number.parseFloat(record[field]);
+      return Number.isFinite(value) ? value : null;
+    });
+    const present = values.filter((value) => value !== null);
+    const min = Math.min(...present);
+    const max = Math.max(...present);
+    return values.map((value) => value === null || min === max ? null : (value - min) / (max - min));
+  });
+  const vectors = textVectors.map((textVector, index) => {
+    const vector = new Map(textVector);
+    numericFields.forEach((column, fieldIndex) => {
+      if (column[index] !== null) vector.set(`__career_numeric_${fieldIndex}`, column[index] * 0.7);
+    });
+    const magnitude = Math.sqrt([...vector.values()].reduce((sum, value) => sum + value * value, 0));
+    if (magnitude) for (const [feature, value] of vector) vector.set(feature, value / magnitude);
+    return vector;
+  });
   if (new Set(vectors.map((vector) => [...vector].map(([word, value]) => `${word}:${value.toFixed(5)}`).join("|"))).size < 2) {
     return {
       status: "insufficient_data",
       sampleCount: usable.length,
       message: "Profiles do not contain enough variation to form meaningful clusters.",
       silhouetteScore: null,
+      clusters: [],
       assignments: [],
     };
   }
@@ -620,27 +683,80 @@ function clusterReport(records) {
       sampleCount: usable.length,
       message: "Profiles do not contain enough distinct patterns for clustering.",
       silhouetteScore: null,
+      clusters: [],
       assignments: [],
     };
   }
+  const assignments = usable.map((record, index) => ({
+    alumniId: String(record.id || ""),
+    userId: record.userId || "",
+    cluster: best.assignments[index],
+    program: record.program || "",
+    employment: record.employed || "Unknown",
+    jobTitle: record.jobTitle || "",
+    years: record.years || "",
+    gradYear: record.gradYear || "",
+    skills: record.skills || [],
+  }));
+  const demand = new Map();
+  extractJobSkills(jobs, usable).forEach(({ skills }) => {
+    skills.forEach((skill) => {
+      const key = skill.toLowerCase();
+      const current = demand.get(key) || { skill, count: 0 };
+      current.count += 1;
+      demand.set(key, current);
+    });
+  });
+  const clusters = [...new Set(best.assignments)].map((cluster) => {
+    const members = usable.filter((_, index) => best.assignments[index] === cluster);
+    const skills = new Map();
+    const employmentCounts = {};
+    members.forEach((member) => {
+      employmentCounts[member.employed || "Unknown"] = (employmentCounts[member.employed || "Unknown"] || 0) + 1;
+      uniqueNormalizedSkills(member.skills).forEach((skill) => {
+        const key = skill.toLowerCase();
+        skills.set(key, { skill, count: (skills.get(key)?.count || 0) + 1 });
+      });
+    });
+    const numericAverage = (values) => {
+      const numbers = values.map((value) => Number.parseFloat(value)).filter(Number.isFinite);
+      return numbers.length ? Number((numbers.reduce((sum, value) => sum + value, 0) / numbers.length).toFixed(1)) : null;
+    };
+    const topSkills = [...skills.values()].sort((left, right) => right.count - left.count).slice(0, 5);
+    const underskilledSkills = [...demand.values()].map(({ skill, count }) => {
+      const covered = members.filter((member) => uniqueNormalizedSkills(member.skills)
+        .some((item) => item.toLowerCase() === skill.toLowerCase())).length;
+      return { skill, jobDemand: count, alumniMissing: members.length - covered };
+    }).filter((item) => item.alumniMissing > 0)
+      .sort((left, right) => right.alumniMissing - left.alumniMissing || right.jobDemand - left.jobDemand)
+      .slice(0, 5);
+    return {
+      cluster,
+      memberCount: members.length,
+      employmentCounts,
+      averageYearsExperience: numericAverage(members.map((member) => member.years)),
+      averageGraduationYear: numericAverage(members.map((member) => member.gradYear)),
+      topSkills,
+      underskilledSkills,
+    };
+  });
   return {
     status: "trained",
     sampleCount: usable.length,
     clusterCount: best.clusterCount,
     silhouetteScore: best.score,
-    assignments: usable.map((record, index) => ({
-      alumniId: String(record.id || ""),
-      userId: record.userId || "",
-      cluster: best.assignments[index],
-      program: record.program || "",
-      employment: record.employed || "Unknown",
-      jobTitle: record.jobTitle || "",
-      skills: record.skills || [],
-    })),
+    clusters,
+    assignments,
   };
 }
 
-export function analyzeInBrowser({ alumni: sourceAlumni = [], jobs = [], courses = [], surveyResponses = [] }) {
+export function analyzeInBrowser({
+  alumni: sourceAlumni = [],
+  jobs = [],
+  courses = [],
+  alignmentLabels = [],
+  surveyResponses = [],
+}) {
   const alumni = latestAlumni(sourceAlumni, surveyResponses)
     .filter((person) => !["pending", "rejected"].includes(person.verificationStatus));
   const vocabulary = new Set(SKILLS);
@@ -696,6 +812,23 @@ export function analyzeInBrowser({ alumni: sourceAlumni = [], jobs = [], courses
     });
   }));
   courseMatches.sort((left, right) => right.similarity - left.similarity);
+  const alignmentDocuments = vectorize([
+    ...jobs.map(jobText),
+    ...courses.map(courseText),
+  ]).vectors;
+  const jobCourseAlignment = [];
+  jobs.forEach((job, jobIndex) => courses.forEach((course, courseIndex) => {
+    const score = cosine(alignmentDocuments[jobIndex], alignmentDocuments[jobs.length + courseIndex]);
+    jobCourseAlignment.push({
+      jobId: String(job.id || ""),
+      jobTitle: job.title || "",
+      courseId: String(course.id || ""),
+      courseTitle: course.title || "",
+      program: course.program || "",
+      score: Number(score.toFixed(4)),
+    });
+  }));
+  jobCourseAlignment.sort((left, right) => right.score - left.score);
 
   const recommendations = [];
   for (const person of alumni) {
@@ -716,17 +849,25 @@ export function analyzeInBrowser({ alumni: sourceAlumni = [], jobs = [], courses
     }
   }
 
-  const alignmentRecords = alumni.filter((person) => person.jobTitle?.trim()
-    && ["Employed", "Self Employed"].includes(person.employed));
-  const alignmentLabels = alignmentRecords.map((person) => isCourseRelatedTitle(person.jobTitle)
-    ? "Aligned"
-    : "Not aligned");
+  const labelsByUserId = new Map(alignmentLabels.map((item) => [item.userId, item.label]));
+  const alignmentRecords = alumni.filter((person) => person.userId && labelsByUserId.has(person.userId));
+  const manualLabels = alignmentRecords.map((person) => labelsByUserId.get(person.userId));
+  const alignmentFeatures = (person) => clean([
+    person.program,
+    person.jobTitle,
+    person.employed,
+    person.years,
+    person.gradYear,
+    ...(person.skills || []),
+  ].join(" "));
   const cart = classifierReport(
     alignmentRecords,
-    alignmentLabels,
-    alignmentRecords.map((person) => clean([person.program, ...(person.skills || [])].join(" "))),
+    manualLabels,
+    alignmentRecords.map(alignmentFeatures),
     "cart",
-    "Course-related job-title keyword label; see the existing COURSE_KEYWORDS rule.",
+    "Alumni Affairs Office manual alignment label: Aligned, Partially Aligned, or Not Aligned.",
+    alumni,
+    alumni.map(alignmentFeatures),
   );
   const employmentRecords = alumni.filter((person) => ["Employed", "Self Employed", "Unemployed"].includes(person.employed));
   const employmentLabels = employmentRecords.map((person) => person.employed === "Unemployed" ? "Unemployed" : "Employed");
@@ -736,6 +877,8 @@ export function analyzeInBrowser({ alumni: sourceAlumni = [], jobs = [], courses
     employmentRecords.map((person) => clean([person.program, person.gradYear, ...(person.skills || [])].join(" "))),
     "logistic",
     "Current survey employment status; job title and duration are excluded from predictors.",
+    alumni,
+    alumni.map((person) => clean([person.program, person.gradYear, ...(person.skills || [])].join(" "))),
   );
 
   return {
@@ -755,11 +898,12 @@ export function analyzeInBrowser({ alumni: sourceAlumni = [], jobs = [], courses
         status: "ready",
         jobMatches,
         courseMatches,
+        jobCourseAlignment,
         recommendations,
         courseCatalogCount: courses.length,
       },
       cart,
-      kmeans: clusterReport(alumni),
+      kmeans: clusterReport(alumni, jobs),
       logisticRegression,
     },
   };

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { VerifyPill, StatusPill } from "../ui/Pills";
+import VerificationDocumentPreview from "../ui/VerificationDocumentPreview";
 
 function calculateAge(dateOfBirth) {
   if (!dateOfBirth) return null;
@@ -21,10 +22,11 @@ function formatDateOfBirth(dateOfBirth) {
   return year && month && day ? `${month}/${day}/${year}` : "Not provided";
 }
 
-export default function AlumniInfoPanel({ alumni, skillsHistory }) {
+export default function AlumniInfoPanel({ alumni, skillsHistory, verificationDocuments = [] }) {
   const [openId, setOpenId] = useState(null);
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(8);
   const filteredAlumni = alumni.filter((alumnus) =>
     String(alumnus.name || "").toLocaleLowerCase().startsWith(searchQuery.trim().toLocaleLowerCase())
   );
@@ -45,7 +47,7 @@ export default function AlumniInfoPanel({ alumni, skillsHistory }) {
         <button type="submit" className="btn-primary">Search</button>
       </form>
       <div className="list-block">
-      {filteredAlumni.length ? filteredAlumni.map((a) => (
+      {filteredAlumni.length ? filteredAlumni.slice(0, visibleCount).map((a) => (
         <div
           className="list-item"
           key={a.id}
@@ -81,6 +83,10 @@ export default function AlumniInfoPanel({ alumni, skillsHistory }) {
                   <div className="list-item-sub">Email Address</div>
                   <div>{a.email || "Not available"}</div>
                 </div>
+                <div>
+                  <div className="list-item-sub">School ID</div>
+                  <div>{a.schoolId || "Not provided"}</div>
+                </div>
                 <div style={{ gridColumn: "1 / -1" }}>
                   <div className="list-item-sub">Address</div>
                   <div>{a.address || "Not provided"}</div>
@@ -103,6 +109,18 @@ export default function AlumniInfoPanel({ alumni, skillsHistory }) {
                 {a.skills.length
                   ? a.skills.map((s) => <span className="chip" key={s}>{s}</span>)
                   : <span className="list-item-sub">No skills submitted yet.</span>}
+              </div>
+              <div className="list-item-sub" style={{ marginTop: 12, marginBottom: 6 }}>Verification documents</div>
+              <div className="list-block">
+                {verificationDocuments.filter((document) => document.userId === a.userId).length
+                  ? verificationDocuments.filter((document) => document.userId === a.userId).map((document) => (
+                    <div className="list-item" key={document.id}>
+                      <div className="list-item-main">
+                        <VerificationDocumentPreview document={document} />
+                      </div>
+                    </div>
+                  ))
+                  : <span className="list-item-sub">No documents uploaded.</span>}
               </div>
               {skillsHistory && skillsHistory.length > 0 && (
                 <>
@@ -127,6 +145,11 @@ export default function AlumniInfoPanel({ alumni, skillsHistory }) {
           )}
         </div>
       )) : <div className="empty-state">No alumni names start with “{searchQuery}”.</div>}
+      {filteredAlumni.length > visibleCount && (
+        <button type="button" className="btn-ghost" style={{ marginTop: 12 }} onClick={() => setVisibleCount((count) => count + 8)}>
+          View more alumni ({filteredAlumni.length - visibleCount} remaining)
+        </button>
+      )}
       </div>
     </div>
   );

@@ -9,6 +9,23 @@ export const YEAR_OPTIONS = Array.from(
 
 export const EMPLOYMENT_OPTIONS = ["Employed", "Self Employed", "Unemployed"];
 
+export const SKILL_OPTIONS = [
+  "JavaScript", "TypeScript", "Python", "Java", "C#", "PHP", "HTML/CSS",
+  "React", "Node.js", "SQL", "Database Management", "UI/UX Design",
+  "Networking", "Cybersecurity", "Cloud Computing", "Technical Support",
+  "Project Management", "Communication", "Problem Solving",
+];
+
+export const VERIFICATION_DOCUMENT_TYPES = [
+  "Certificate of Registration (COR)",
+  "Certificate of Employment (COE)",
+  "Student Portal",
+  "Moodle",
+  "Other",
+];
+
+export const ALIGNMENT_LABEL_OPTIONS = ["Aligned", "Partially Aligned", "Not Aligned"];
+
 export const COURSE_KEYWORDS = [
   "developer", "programmer", "software", "web", "app", "application", "system", "systems",
   "network", "networking", "information technology", "database", "data", "cyber", "security",

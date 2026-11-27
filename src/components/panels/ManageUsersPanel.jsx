@@ -9,6 +9,7 @@ export default function ManageUsersPanel({ alumni, onAdd, onRemove }) {
   const [year, setYear] = useState(String(new Date().getFullYear()));
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(8);
   const filteredAlumni = alumni.filter((alumnus) =>
     String(alumnus.name || "").toLocaleLowerCase().startsWith(searchQuery.trim().toLocaleLowerCase())
   );
@@ -54,7 +55,7 @@ export default function ManageUsersPanel({ alumni, onAdd, onRemove }) {
         <table className="data-table">
           <thead><tr><th>Name</th><th>Program</th><th>Year</th><th>Survey</th><th>Status</th><th></th></tr></thead>
           <tbody>
-            {filteredAlumni.length ? filteredAlumni.map((a) => (
+            {filteredAlumni.length ? filteredAlumni.slice(0, visibleCount).map((a) => (
               <tr key={a.id}>
                 <td data-label="Name">{a.name}{a.isSelf ? " (You)" : ""}</td>
                 <td data-label="Program">{a.program}</td>
@@ -73,6 +74,11 @@ export default function ManageUsersPanel({ alumni, onAdd, onRemove }) {
           </tbody>
         </table>
       </div>
+      {filteredAlumni.length > visibleCount && (
+        <button type="button" className="btn-ghost" style={{ marginTop: 12 }} onClick={() => setVisibleCount((count) => count + 8)}>
+          View more users ({filteredAlumni.length - visibleCount} remaining)
+        </button>
+      )}
     </div>
   );
 }

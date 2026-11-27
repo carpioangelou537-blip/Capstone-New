@@ -6,6 +6,7 @@ import EmptyState from "../ui/EmptyState";
 export default function SurveyResultsPanel({ alumni, surveyResponses }) {
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(8);
   const total = alumni.length;
   const responses = surveyResponses || [];
   const latestByUser = new Map();
@@ -69,7 +70,7 @@ export default function SurveyResultsPanel({ alumni, surveyResponses }) {
         {responses.length > 0 && filteredResponses.length === 0 && (
           <EmptyState icon="chart" text={`No survey results match “${searchQuery}”.`} />
         )}
-        {filteredResponses.map((response) => (
+        {filteredResponses.slice(0, visibleCount).map((response) => (
           <div className="list-item" key={response.id}>
             <div className="list-item-main">
               <div className="list-item-title">{nameByUser.get(response.userId) || "Alumni survey"}</div>
@@ -78,6 +79,11 @@ export default function SurveyResultsPanel({ alumni, surveyResponses }) {
             <div className="chip-row">{response.skills.slice(0, 3).map((s) => <span className="chip" key={s}>{s}</span>)}</div>
           </div>
         ))}
+        {filteredResponses.length > visibleCount && (
+          <button type="button" className="btn-ghost" onClick={() => setVisibleCount((count) => count + 8)}>
+            View more survey results ({filteredResponses.length - visibleCount} remaining)
+          </button>
+        )}
       </div>
     </div>
   );

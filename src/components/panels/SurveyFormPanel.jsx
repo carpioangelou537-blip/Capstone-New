@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Icon from "../ui/Icon";
-import { EMPLOYMENT_OPTIONS } from "../../lib/constants";
+import { EMPLOYMENT_OPTIONS, SKILL_OPTIONS } from "../../lib/constants";
 
 function uniqueSkills(skills) {
   const seen = new Set();
@@ -30,7 +30,13 @@ export default function SurveyFormPanel({
   const [companyName, setCompanyName] = useState(me.companyName || "");
   const [businessName, setBusinessName] = useState(me.businessName || "");
   const [years, setYears] = useState(me.years || "");
-  const [skillsText, setSkillsText] = useState(me.skills.join(", "));
+  const initialSkills = uniqueSkills(me.skills || []);
+  const [selectedSkills, setSelectedSkills] = useState(
+    () => initialSkills.filter((skill) => SKILL_OPTIONS.some((option) => option.toLowerCase() === skill.toLowerCase())),
+  );
+  const [otherSkills, setOtherSkills] = useState(
+    () => initialSkills.filter((skill) => !SKILL_OPTIONS.some((option) => option.toLowerCase() === skill.toLowerCase())).join(", "),
+  );
   const [done, setDone] = useState(me.surveyCompleted);
   const [dateOfBirth, setDateOfBirth] = useState(me.dateOfBirth || "");
   const [contactNumber, setContactNumber] = useState(me.contactNumber || "");
@@ -46,7 +52,7 @@ export default function SurveyFormPanel({
 
   function submit(e) {
     e.preventDefault();
-    const skills = uniqueSkills(skillsText.split(","));
+    const skills = uniqueSkills([...selectedSkills, ...otherSkills.split(",")]);
     if (showPersonalDetails) {
       onSavePersonalDetails?.({
         dateOfBirth,
@@ -123,9 +129,30 @@ export default function SurveyFormPanel({
           </div>
         )}
 
-        <label>Skills gained since graduating (comma separated)
-          <input value={skillsText} onChange={(e) => setSkillsText(e.target.value)} placeholder="React, SQL, Project Management" />
-        </label>
+        <fieldset className="survey-skills-fieldset">
+          <legend style={{ padding: "0 6px" }}>Skills gained since graduating</legend>
+          <div className="survey-skill-grid">
+            {SKILL_OPTIONS.map((skill) => {
+              const isSelected = selectedSkills.some((selected) => selected.toLowerCase() === skill.toLowerCase());
+              return (
+                <label key={skill} className={`survey-skill-option${isSelected ? " is-selected" : ""}`}>
+                  <input
+                    className="survey-skill-checkbox"
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={(event) => setSelectedSkills((current) => event.target.checked
+                      ? uniqueSkills([...current, skill])
+                      : current.filter((selected) => selected.toLowerCase() !== skill.toLowerCase()))}
+                  />
+                  <span>{skill}</span>
+                </label>
+              );
+            })}
+          </div>
+          <label className="survey-other-skills">Other skills <span>(comma separated)</span>
+            <input value={otherSkills} onChange={(e) => setOtherSkills(e.target.value)} placeholder="Type any other skills" />
+          </label>
+        </fieldset>
         <button type="submit" className="btn-primary btn-block" style={{ maxWidth: 240 }}>{submitLabel}</button>
         {done && <span className="confirm-badge"><Icon name="check" size={13} /> Survey on file — this feeds AAO's analytics</span>}
       </form>

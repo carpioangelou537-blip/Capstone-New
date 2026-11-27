@@ -61,6 +61,11 @@ const TABLES = {
   skillsHistory: "alumni_skills_history",
   skillRecommendations: "skill_recommendations",
   adminActivityLogs: "admin_activity_logs",
+  verificationDocuments: "verification_documents",
+  aiAnalyticsRuns: "ai_analytics_runs",
+  curriculumCourses: "curriculum_courses",
+  alumniAlignmentLabels: "alumni_alignment_labels",
+  employabilityPredictions: "employability_predictions",
 };
 
 const RESOURCE_FETCH_TIMEOUT_MS = 30000;
@@ -121,6 +126,7 @@ const ALUMNUS_COLUMN_MAP = {
   surveyCompleted: "survey_completed",
   avatar: "avatar_url",
   verificationStatus: "verification_status",
+  schoolId: "school_id",
   isSelf: "is_self",
 };
 
@@ -159,6 +165,7 @@ function rowToAlumnus(row) {
     surveyCompleted: Boolean(row.survey_completed),
     avatar: row.avatar_url || null,
     verificationStatus: row.verification_status || "pending",
+    schoolId: row.school_id || "",
     isSelf: Boolean(row.is_self),
     createdAt: row.created_at || null,
   };
@@ -304,6 +311,36 @@ function rowToActivity(row) {
   };
 }
 
+function curriculumCourseToRow(course) {
+  return {
+    title: course.title,
+    program: course.program,
+    description: course.description || "",
+    competencies: course.competencies || [],
+    created_by: course.createdBy || null,
+  };
+}
+
+function rowToCurriculumCourse(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    program: row.program,
+    description: row.description || "",
+    competencies: Array.isArray(row.competencies) ? row.competencies : [],
+    createdAt: row.created_at || null,
+  };
+}
+
+function rowToAlignmentLabel(row) {
+  return {
+    userId: row.user_id,
+    label: row.label,
+    labeledBy: row.labeled_by,
+    labeledAt: row.labeled_at || null,
+  };
+}
+
 /* ------------------------------- reads ------------------------------- */
 
 export async function fetchAlumni(userId, isAdmin = false) {
@@ -327,6 +364,7 @@ export async function fetchAlumni(userId, isAdmin = false) {
     "survey_completed",
     "avatar_url",
     "verification_status",
+    "school_id",
     "is_self",
     "created_at",
   ].join(",");
@@ -462,6 +500,159 @@ export async function fetchAdminActivityLogs() {
   return (data || []).map(rowToActivity);
 }
 
+export async function fetchVerificationDocuments(userId, isAdmin = false) {
+  let query = supabase
+    .from(TABLES.verificationDocuments)
+    .select("id,user_id,document_type,file_name,storage_path,created_at")
+    .order("created_at", { ascending: false });
+  if (!isAdmin && userId) query = query.eq("user_id", userId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return Promise.all((data || []).map(async (row) => {
+    const { data: signed, error: signedError } = await supabase.storage
+      .from("verification-documents")
+      .createSignedUrl(row.storage_path, 3600);
+    if (signedError) throw signedError;
+    return {
+      id: row.id,
+      userId: row.user_id,
+      documentType: row.document_type,
+      fileName: row.file_name,
+      storagePath: row.storage_path,
+      createdAt: row.created_at,
+      url: signed.signedUrl,
+    };
+  }));
+}
+
+export async function uploadVerificationDocument(userId, file, documentType) {
+  const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const storagePath = `${userId}/${crypto.randomUUID()}-${safeFileName}`;
+  const { error: uploadError } = await supabase.storage
+    .from("verification-documents")
+    .upload(storagePath, file, { contentType: file.type, upsert: false });
+  if (uploadError) throw uploadError;
+
+  const { data, error } = await supabase
+    .from(TABLES.verificationDocuments)
+    .insert({
+      user_id: userId,
+      document_type: documentType,
+      file_name: file.name,
+      storage_path: storagePath,
+    })
+    .select("id,user_id,document_type,file_name,storage_path,created_at")
+    .single();
+  if (error) {
+    const { error: cleanupError } = await supabase.storage
+      .from("verification-documents")
+      .remove([storagePath]);
+    if (cleanupError) console.error("Could not remove an orphaned verification document.", cleanupError);
+    throw error;
+  }
+  return data;
+}
+
+export async function fetchAiAnalyticsRuns() {
+  const { data, error } = await supabase
+    .from(TABLES.aiAnalyticsRuns)
+    .select("id,analysis_mode,sample_count,source_counts,analysis_data,created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return (data || []).map((row) => ({
+    id: row.id,
+    analysisMode: row.analysis_mode,
+    sampleCount: row.sample_count,
+    sourceCounts: row.source_counts || {},
+    analysisData: row.analysis_data || {},
+    createdAt: row.created_at,
+  }));
+}
+
+export async function fetchCurriculumCourses() {
+  const { data, error } = await supabase
+    .from(TABLES.curriculumCourses)
+    .select("*")
+    .order("program", { ascending: true })
+    .order("title", { ascending: true });
+  if (error) throw error;
+  return (data || []).map(rowToCurriculumCourse);
+}
+
+export async function fetchAlumniAlignmentLabels() {
+  const { data, error } = await supabase
+    .from(TABLES.alumniAlignmentLabels)
+    .select("user_id,label,labeled_by,labeled_at")
+    .order("labeled_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map(rowToAlignmentLabel);
+}
+
+export async function fetchEmployabilityPredictions(userId, isAdmin = false) {
+  let query = supabase
+    .from(TABLES.employabilityPredictions)
+    .select("user_id,analysis_run_id,predicted_status,employed_probability,generated_at")
+    .order("generated_at", { ascending: false });
+  if (!isAdmin && userId) query = query.eq("user_id", userId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map((row) => ({
+    userId: row.user_id,
+    analysisRunId: row.analysis_run_id,
+    predictedStatus: row.predicted_status,
+    employedProbability: Number(row.employed_probability),
+    generatedAt: row.generated_at,
+  }));
+}
+
+export async function upsertEmployabilityPredictions(runId, predictions) {
+  const rows = predictions
+    .filter((prediction) => prediction.userId && Number.isFinite(prediction.employedProbability))
+    .map((prediction) => ({
+      user_id: prediction.userId,
+      analysis_run_id: runId,
+      predicted_status: prediction.predicted,
+      employed_probability: prediction.employedProbability,
+      generated_at: new Date().toISOString(),
+    }));
+  if (!rows.length) return [];
+  const { data, error } = await supabase
+    .from(TABLES.employabilityPredictions)
+    .upsert(rows, { onConflict: "user_id" })
+    .select("user_id,analysis_run_id,predicted_status,employed_probability,generated_at");
+  if (error) throw error;
+  return (data || []).map((row) => ({
+    userId: row.user_id,
+    analysisRunId: row.analysis_run_id,
+    predictedStatus: row.predicted_status,
+    employedProbability: Number(row.employed_probability),
+    generatedAt: row.generated_at,
+  }));
+}
+
+export async function insertAiAnalyticsRun(run) {
+  const { data, error } = await supabase
+    .from(TABLES.aiAnalyticsRuns)
+    .insert({
+      analysis_mode: run.analysisMode,
+      sample_count: run.sampleCount,
+      source_counts: run.sourceCounts,
+      analysis_data: run.analysisData,
+    })
+    .select("id,analysis_mode,sample_count,source_counts,analysis_data,created_at")
+    .single();
+  if (error) throw error;
+  return {
+    id: data.id,
+    analysisMode: data.analysis_mode,
+    sampleCount: data.sample_count,
+    sourceCounts: data.source_counts || {},
+    analysisData: data.analysis_data || {},
+    createdAt: data.created_at,
+  };
+}
+
 export async function fetchAll({ userId, isAdmin = false, onAlumniLoaded } = {}) {
   const resources = [
     ["alumni", () => fetchAlumni(userId, isAdmin)],
@@ -474,6 +665,11 @@ export async function fetchAll({ userId, isAdmin = false, onAlumniLoaded } = {})
     ["skillsHistory", fetchSkillsHistory],
     ["skillRecommendations", fetchSkillRecommendations],
     ["adminActivityLogs", fetchAdminActivityLogs],
+    ["verificationDocuments", () => fetchVerificationDocuments(userId, isAdmin)],
+    ...(isAdmin ? [["aiAnalyticsRuns", fetchAiAnalyticsRuns]] : []),
+    ["curriculumCourses", fetchCurriculumCourses],
+    ...(isAdmin ? [["alignmentLabels", fetchAlumniAlignmentLabels]] : []),
+    ["employabilityPredictions", () => fetchEmployabilityPredictions(userId, isAdmin)],
   ];
   const results = await Promise.all(resources.map(async ([name, fetchResource]) => {
     try {
@@ -547,6 +743,34 @@ export async function insertAlumnus(rec) {
     .single();
   if (error) throw error;
   return data;
+}
+
+export async function insertCurriculumCourse(course) {
+  const { data, error } = await supabase
+    .from(TABLES.curriculumCourses)
+    .insert(curriculumCourseToRow(course))
+    .select()
+    .single();
+  if (error) throw error;
+  return rowToCurriculumCourse(data);
+}
+
+export async function deleteCurriculumCourse(id) {
+  const { error } = await supabase.from(TABLES.curriculumCourses).delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function upsertAlumniAlignmentLabel(userId, label, adminUserId) {
+  const { data, error } = await supabase
+    .from(TABLES.alumniAlignmentLabels)
+    .upsert(
+      { user_id: userId, label, labeled_by: adminUserId },
+      { onConflict: "user_id" },
+    )
+    .select("user_id,label,labeled_by,labeled_at")
+    .single();
+  if (error) throw error;
+  return rowToAlignmentLabel(data);
 }
 
 export async function deleteAlumnus(id) {

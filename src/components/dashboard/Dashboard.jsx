@@ -28,6 +28,11 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
     notifications,
     surveyResponses,
     skillsHistory,
+    verificationDocuments,
+    aiAnalyticsRuns,
+    curriculumCourses,
+    alignmentLabels,
+    employabilityPredictions,
     actions,
   } = domain;
   const safeMe = me || {
@@ -208,6 +213,7 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
           return (
             <LoginAndVerificationPanel
               alumni={alumni}
+              verificationDocuments={verificationDocuments}
               onApprove={actions.approveAlumni}
               onReject={actions.rejectAlumni}
             />
@@ -215,7 +221,7 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
         case "Manage User Accounts":
           return <ManageUsersPanel alumni={alumni} onAdd={actions.addAlumni} onRemove={actions.removeAlumni} />;
         case "View Alumni Information":
-          return <AlumniInfoPanel alumni={alumni} skillsHistory={skillsHistory} />;
+          return <AlumniInfoPanel alumni={alumni} skillsHistory={skillsHistory} verificationDocuments={verificationDocuments} />;
         case "View Survey Results":
           return <SurveyResultsPanel alumni={alumni} surveyResponses={surveyResponses} />;
         case "Manage Notifications":
@@ -228,7 +234,21 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
             />
           );
         case "View AI Analytics":
-          return <AnalyticsPanel alumni={alumni} jobs={jobs} surveyResponses={surveyResponses} />;
+          return (
+            <AnalyticsPanel
+              alumni={alumni}
+              jobs={jobs}
+              surveyResponses={surveyResponses}
+              analyticsRuns={aiAnalyticsRuns}
+              curriculumCourses={curriculumCourses}
+              alignmentLabels={alignmentLabels}
+              onAnalyticsSaved={actions.saveAiAnalyticsRun}
+              onSaveEmployabilityPredictions={actions.saveEmployabilityPredictions}
+              onAddCurriculumCourse={actions.addCurriculumCourse}
+              onRemoveCurriculumCourse={actions.removeCurriculumCourse}
+              onSaveAlignmentLabel={actions.saveAlignmentLabel}
+            />
+          );
         case "Career Tools & Job Postings":
           return <JobsAdminPanel jobs={jobs} onAdd={actions.addJob} onRemove={actions.removeJob} />;
         case "Manage Event Posting":
@@ -252,7 +272,16 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
       case "Job Alignment":
         return <JobAlignmentPanel me={safeMe} alumni={alumni} surveyResponses={surveyResponses} />;
       case "Career Tools":
-        return <CareerToolsPanel me={safeMe} jobs={jobs} alumni={alumni} surveyResponses={surveyResponses} />;
+        return (
+          <CareerToolsPanel
+            me={safeMe}
+            jobs={jobs}
+            alumni={alumni}
+            courses={curriculumCourses}
+            surveyResponses={surveyResponses}
+            employabilityPredictions={employabilityPredictions}
+          />
+        );
       case "Events & Activities":
         return <EventsAlumniPanel events={events} onRsvp={actions.rsvpEvent} />;
       default:

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ResponsiveContainer,
   PieChart,
@@ -15,6 +16,7 @@ import { isEmployedStatus } from "../../lib/utils";
 import { extractJobSkills, latestSurveyResponses, mergeLatestSurveyResponses } from "../../lib/browserMl";
 import EmptyState from "../ui/EmptyState";
 import MLInsights from "./MLInsights";
+import CurriculumDataPanel from "./CurriculumDataPanel";
 
 const EMPLOYMENT_COLORS = {
   Employed: "#3a0a11",
@@ -48,7 +50,20 @@ function DonutTooltip({ active, payload }) {
   );
 }
 
-export default function AnalyticsPanel({ alumni, jobs, surveyResponses = [] }) {
+export default function AnalyticsPanel({
+  alumni,
+  jobs,
+  surveyResponses = [],
+  analyticsRuns = [],
+  curriculumCourses = [],
+  alignmentLabels = [],
+  onAnalyticsSaved,
+  onSaveEmployabilityPredictions,
+  onAddCurriculumCourse,
+  onRemoveCurriculumCourse,
+  onSaveAlignmentLabel,
+}) {
+  const [visibleRunCount, setVisibleRunCount] = useState(8);
   const latestByUser = latestSurveyResponses(surveyResponses);
   const verifiedAlumni = alumni.filter((alumnus) => alumnus.verificationStatus === "verified");
   const currentAlumni = mergeLatestSurveyResponses(verifiedAlumni, surveyResponses);
@@ -96,7 +111,49 @@ export default function AnalyticsPanel({ alumni, jobs, surveyResponses = [] }) {
 
   return (
     <div className="panel-block">
-      <MLInsights alumni={alumni} jobs={jobs} surveyResponses={surveyResponses} />
+      <MLInsights
+        alumni={alumni}
+        jobs={jobs}
+        surveyResponses={surveyResponses}
+        courses={curriculumCourses}
+        alignmentLabels={alignmentLabels}
+        onAnalyticsSaved={onAnalyticsSaved}
+        onSaveEmployabilityPredictions={onSaveEmployabilityPredictions}
+      />
+      <CurriculumDataPanel
+        alumni={verifiedAlumni}
+        courses={curriculumCourses}
+        alignmentLabels={alignmentLabels}
+        onAddCourse={onAddCurriculumCourse}
+        onRemoveCourse={onRemoveCurriculumCourse}
+        onSaveAlignmentLabel={onSaveAlignmentLabel}
+      />
+      {analyticsRuns.length > 0 && (
+        <section style={{ marginTop: 18 }}>
+          <div className="overview-block-title">Saved AI analytics runs</div>
+          <div className="list-block">
+            {analyticsRuns.slice(0, visibleRunCount).map((run) => (
+              <div className="list-item" key={run.id}>
+                <div className="list-item-main">
+                  <div className="list-item-title">
+                    {run.analysisMode} analysis · {run.sampleCount} verified alumni
+                  </div>
+                  <div className="list-item-sub">
+                    {run.createdAt ? new Date(run.createdAt).toLocaleString() : "Date unavailable"}
+                    {" · "}{run.sourceCounts?.jobs || 0} job postings
+                    {" · "}{run.sourceCounts?.surveyResponses || 0} survey responses
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          {analyticsRuns.length > visibleRunCount && (
+            <button type="button" className="btn-ghost" style={{ marginTop: 10 }} onClick={() => setVisibleRunCount((count) => count + 8)}>
+              Show more
+            </button>
+          )}
+        </section>
+      )}
       <div className="overview-block-title" style={{ marginTop: 4 }}>
         Employment distribution
       </div>

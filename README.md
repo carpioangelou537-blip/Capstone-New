@@ -24,9 +24,15 @@ analytics.
 - The initial Alumni Survey modal collects Date of Birth, Contact Number,
   login email, calculated age, and address along with the employment survey.
   These personal-detail fields are intentionally not part of the sign-up form.
+- Registration optionally records a School ID. Pending alumni can upload
+  private COR, COE, student-portal, Moodle, or other proof documents for
+  administrator review; PDF, JPG, and PNG files up to 10 MB are supported.
 - Alumni can update their profile, personal details, login email, and photo.
   Admin alumni details include program, Date of Birth, age, contact number,
-  login email, address, employment information, and skills.
+  login email, School ID, address, employment information, skills, and links
+  to their private verification documents.
+- Skill entry offers selectable common skills and a free-text field for other
+  skills. Long alumni and analytics histories expand eight entries at a time.
 - Survey responses are retained as history. Skill lists are deduplicated
   case-insensitively when submitted and displayed, avoiding duplicate chips
   and React keys.
@@ -83,6 +89,26 @@ the API is not running.
   macro F1, and a confusion matrix when there is sufficient labeled data.
   K-Means reports a silhouette score when it can be calculated. Insufficient
   or unknown labels are not presented as valid trained-model results.
+- The four thesis techniques use the specified data and targets:
+  - **TF-IDF + cosine similarity** compares job descriptions and required job
+    skills with curriculum course skills and syllabus topics; each job-course
+    score is from 0 to 1. Job skills come from `jobs.skills` and extracted
+    description text.
+  - **CART** classifies alumni as Aligned, Partially Aligned, or Not Aligned
+    using admin-entered labels in `alumni_alignment_labels`. It does not infer
+    training labels from job-title keywords; it waits for enough labeled
+    examples to cross-validate.
+  - **K-Means** includes program, skills, job title, years of experience,
+    employment status, and graduation year, and summarizes job-demand skill
+    gaps by cluster.
+  - **Logistic Regression** uses historical employment status, program,
+    graduation year, and skills to estimate an alumnus's employed probability.
+    The private latest estimate is available to that alumnus in Career Tools;
+    it is not a hiring guarantee.
+- Admins can add curriculum courses with skills and syllabus topics and label
+  verified alumni in AI Analytics. Curriculum data is readable to signed-in
+  alumni for course-aware recommendations; manual labels and saved
+  employability predictions remain owner/admin restricted.
 - The Python service is optional. The browser implementation is used by
   default, and a configured but unavailable API falls back to browser analysis.
   The frontend has no default localhost API dependency.
@@ -136,6 +162,11 @@ frontend environment. These scripts have different scopes:
 | DB9 | `user_skills` | `public.alumni.skills` | Skills stored as a JSONB column on the alumni profile |
 | DB10 | `alumni_job_history` | `public.alumni_job_history` | Job history per alumnus; retained but not currently used by the app |
 | DB11 | `jobs` | `public.jobs` | Admin-posted job suggestions |
+| DB12 | `curriculum_courses` | `public.curriculum_courses` | Admin-maintained course skills and syllabus topics for TF-IDF/cosine alignment |
+| DB13 | `alignment_labels` | `public.alumni_alignment_labels` | Admin-labeled CART targets: Aligned, Partially Aligned, or Not Aligned |
+| DB14 | `employability_predictions` | `public.employability_predictions` | Latest Logistic Regression estimate; readable by the alumnus and admins |
+| DB15 | `AI analytics runs` | `public.ai_analytics_runs` | Anonymized technique summaries, model metrics, and aggregate source counts |
+| DB16 | `verification documents` | `public.verification_documents` + private Storage bucket | Alumni verification proof metadata and secured file links |
 
 New event RSVPs are stored in `posts_response`, with one response per alumni
 account and event. Admins can view going/not-going names; alumni can only read
@@ -162,6 +193,14 @@ use it.
 - `src/supabase/ml_schema.sql` — focused additions for an existing base
   schema, including email/job/event description fields and course-competency
   table cleanup.
+- `src/supabase/registration_verification_analytics.sql` — adds School ID,
+  private verification-document metadata and Storage policies, plus an
+  admin-only `ai_analytics_runs` table for anonymized aggregate model summaries.
+  Run this migration before using verification uploads or saved AI analytics.
+- `src/supabase/ml_methodology_data.sql` — adds the curriculum course catalog,
+  admin-managed alumni alignment labels, and per-alumnus employability
+  predictions. Run after the base schema and the registration/analytics
+  migration.
 - `src/supabase/alumni_email.sql` — adds alumni email, Date of Birth, contact
   number, and address columns, plus the event description column and the
   event-read grant used by the app.

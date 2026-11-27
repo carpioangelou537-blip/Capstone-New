@@ -77,6 +77,14 @@ class ClassicalMLServiceTests(unittest.TestCase):
                 "program": "BS Computer Science",
                 "competencies": ["Python", "SQL"],
             }],
+            alignmentLabels=[
+                {"userId": "user-0", "label": "Aligned"},
+                {"userId": "user-1", "label": "Aligned"},
+                {"userId": "user-2", "label": "Partially Aligned"},
+                {"userId": "user-3", "label": "Partially Aligned"},
+                {"userId": "user-4", "label": "Not Aligned"},
+                {"userId": "user-5", "label": "Not Aligned"},
+            ],
         )
 
         result = analyze(request)
@@ -87,14 +95,48 @@ class ClassicalMLServiceTests(unittest.TestCase):
         )
         self.assertEqual(techniques["tfidfCosine"]["courseCatalogCount"], 1)
         self.assertTrue(techniques["tfidfCosine"]["courseMatches"])
+        self.assertEqual(len(techniques["tfidfCosine"]["jobCourseAlignment"]), 1)
+        self.assertGreater(techniques["tfidfCosine"]["jobCourseAlignment"][0]["score"], 0)
+        self.assertLessEqual(techniques["tfidfCosine"]["jobCourseAlignment"][0]["score"], 1)
         self.assertGreater(techniques["nlp"]["courseSkillsExtracted"], 0)
         self.assertEqual(techniques["cart"]["status"], "trained")
+        self.assertEqual(
+            set(techniques["cart"]["classCounts"]),
+            {"Aligned", "Partially Aligned", "Not Aligned"},
+        )
+        self.assertEqual(len(techniques["cart"]["populationPredictions"]), 8)
         self.assertEqual(techniques["logisticRegression"]["status"], "trained")
-        self.assertEqual(techniques["cart"]["metrics"]["confusionMatrix"]["values"][0][0]
-                         + techniques["cart"]["metrics"]["confusionMatrix"]["values"][0][1]
-                         + techniques["cart"]["metrics"]["confusionMatrix"]["values"][1][0]
-                         + techniques["cart"]["metrics"]["confusionMatrix"]["values"][1][1], 6)
+        self.assertEqual(len(techniques["logisticRegression"]["populationPredictions"]), 8)
+        self.assertTrue(all(
+            0 <= item["employedProbability"] <= 1
+            for item in techniques["logisticRegression"]["populationPredictions"]
+        ))
+        self.assertEqual(
+            sum(map(sum, techniques["cart"]["metrics"]["confusionMatrix"]["values"])),
+            6,
+        )
         self.assertIsNotNone(techniques["kmeans"]["silhouetteScore"])
+        self.assertEqual(len(techniques["kmeans"]["assignments"]), 8)
+        self.assertTrue(all("years" in item and "gradYear" in item for item in techniques["kmeans"]["assignments"]))
+        self.assertTrue(all("underskilledSkills" in item for item in techniques["kmeans"]["clusters"]))
+        self.assertTrue(any(item["underskilledSkills"] for item in techniques["kmeans"]["clusters"]))
+
+    def test_cart_requires_manual_labels_even_when_job_titles_look_aligned(self):
+        result = analyze(AnalysisRequest(alumni=[
+            {
+                "id": str(index),
+                "userId": f"user-{index}",
+                "program": "BS Computer Science",
+                "gradYear": str(2018 + index),
+                "employed": "Employed",
+                "jobTitle": "Software Developer" if index % 2 == 0 else "Data Analyst",
+                "years": str(index + 1),
+                "skills": ["Python" if index % 2 == 0 else "SQL"],
+            }
+            for index in range(8)
+        ]))
+        self.assertEqual(result["techniques"]["cart"]["status"], "insufficient_data")
+        self.assertEqual(result["techniques"]["logisticRegression"]["status"], "insufficient_data")
 
     def test_supervised_models_report_insufficient_labeled_data(self):
         result = analyze(AnalysisRequest(alumni=[

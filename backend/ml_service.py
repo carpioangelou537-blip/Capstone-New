@@ -4,12 +4,13 @@ import re
 import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
+from scipy.sparse import csr_matrix, hstack
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -21,6 +22,7 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import normalize
 from sklearn.tree import DecisionTreeClassifier
 
 
@@ -92,10 +94,16 @@ class SurveyRecord(BaseModel):
     updatedAt: str = ""
 
 
+class AlignmentLabelRecord(BaseModel):
+    userId: str
+    label: Literal["Aligned", "Partially Aligned", "Not Aligned"]
+
+
 class AnalysisRequest(BaseModel):
     alumni: list[AlumniRecord] = Field(default_factory=list, max_length=5000)
     jobs: list[JobRecord] = Field(default_factory=list, max_length=2000)
     courses: list[CourseRecord] = Field(default_factory=list, max_length=2000)
+    alignmentLabels: list[AlignmentLabelRecord] = Field(default_factory=list, max_length=5000)
     surveyResponses: list[SurveyRecord] = Field(default_factory=list, max_length=20000)
 
 
@@ -178,6 +186,10 @@ def _latest_alumni(request: AnalysisRequest) -> list[dict[str, Any]]:
 def _profile_text(person: dict[str, Any]) -> str:
     return clean_text(" ".join([
         person.get("program", ""),
+        person.get("jobTitle", ""),
+        person.get("years", ""),
+        person.get("employed", ""),
+        person.get("gradYear", ""),
         " ".join(person.get("skills", [])),
     ]))
 
@@ -228,6 +240,7 @@ def _classifier_report(
     labels: list[str],
     model: Any,
     feature_for: Any,
+    prediction_records: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     counts = Counter(labels)
     if len(records) < 4 or len(counts) < 2 or min(counts.values(), default=0) < 2:
@@ -238,6 +251,7 @@ def _classifier_report(
             "classCounts": dict(counts),
             "message": "Need at least 4 labeled alumni and at least 2 examples in each class before training and cross-validating.",
             "predictions": [],
+            "populationPredictions": [],
             "metrics": None,
         }
 
@@ -259,6 +273,44 @@ def _classifier_report(
         labels, predictions, average="macro", zero_division=0
     )
     matrix = confusion_matrix(labels, predictions, labels=class_names)
+    prediction_records = prediction_records if prediction_records is not None else records
+    fitted_pipeline = Pipeline([
+        ("tfidf", TfidfVectorizer(
+            stop_words="english",
+            ngram_range=(1, 2),
+            token_pattern=r"(?u)[a-z][a-z0-9+#./-]*",
+            sublinear_tf=True,
+        )),
+        ("classifier", model.__class__(**model.get_params())),
+    ])
+    fitted_pipeline.fit(texts, labels)
+    predicted_population = fitted_pipeline.predict([
+        feature_for(record) for record in prediction_records
+    ])
+    classifier = fitted_pipeline.named_steps["classifier"]
+    probabilities = (
+        fitted_pipeline.predict_proba([feature_for(record) for record in prediction_records])
+        if hasattr(classifier, "predict_proba")
+        else None
+    )
+    population_predictions = []
+    for index, (record, predicted) in enumerate(zip(prediction_records, predicted_population)):
+        if not record.get("id") and not record.get("userId"):
+            continue
+        prediction = {
+            "alumniId": str(record.get("id") or ""),
+            "userId": record.get("userId") or "",
+            "predicted": str(predicted),
+        }
+        if probabilities is not None:
+            classes = list(classifier.classes_)
+            if model.__class__ is LogisticRegression and "Employed" in classes:
+                prediction["employedProbability"] = round(
+                    float(probabilities[index][classes.index("Employed")]), 4
+                )
+            elif model.__class__ is DecisionTreeClassifier:
+                prediction["confidence"] = round(float(max(probabilities[index])), 4)
+        population_predictions.append(prediction)
     results = []
     for record, actual, predicted in zip(records, labels, predictions):
         if not record.get("id") and not record.get("userId"):
@@ -286,11 +338,12 @@ def _classifier_report(
                 "values": matrix.tolist(),
             },
         },
+        "populationPredictions": population_predictions,
         "predictions": results,
     }
 
 
-def _cluster_report(records: list[dict[str, Any]]) -> dict[str, Any]:
+def _cluster_report(records: list[dict[str, Any]], jobs: list[JobRecord] | None = None) -> dict[str, Any]:
     usable = [record for record in records if _profile_text(record)]
     if len(usable) < 3:
         return {
@@ -298,6 +351,7 @@ def _cluster_report(records: list[dict[str, Any]]) -> dict[str, Any]:
             "sampleCount": len(usable),
             "message": "At least 3 alumni with profile or career data are needed to cluster.",
             "silhouetteScore": None,
+            "clusters": [],
             "assignments": [],
         }
     vectorizer = TfidfVectorizer(
@@ -310,12 +364,42 @@ def _cluster_report(records: list[dict[str, Any]]) -> dict[str, Any]:
         matrix = vectorizer.fit_transform([_profile_text(record) for record in usable])
     except ValueError:
         matrix = None
-    if matrix is None or matrix.shape[1] == 0 or len({row.tobytes() for row in matrix.toarray()}) < 2:
+    if matrix is None or matrix.shape[1] == 0:
         return {
             "status": "insufficient_data",
             "sampleCount": len(usable),
             "message": "Profiles do not contain enough variation to form meaningful clusters.",
             "silhouetteScore": None,
+            "clusters": [],
+            "assignments": [],
+        }
+
+    numeric_columns = []
+    for field in ("years", "gradYear"):
+        values = []
+        for record in usable:
+            try:
+                values.append(float(record.get(field, "")))
+            except (TypeError, ValueError):
+                values.append(None)
+        present = [value for value in values if value is not None]
+        minimum = min(present, default=0.0)
+        maximum = max(present, default=0.0)
+        numeric_columns.append([
+            (value - minimum) / (maximum - minimum)
+            if value is not None and maximum > minimum
+            else 0.0
+            for value in values
+        ])
+    numeric_features = np.asarray(numeric_columns, dtype=float).T * 0.7
+    matrix = normalize(hstack([matrix, csr_matrix(numeric_features)], format="csr"))
+    if len({row.tobytes() for row in matrix.toarray()}) < 2:
+        return {
+            "status": "insufficient_data",
+            "sampleCount": len(usable),
+            "message": "Profiles do not contain enough variation to form meaningful clusters.",
+            "silhouetteScore": None,
+            "clusters": [],
             "assignments": [],
         }
 
@@ -335,6 +419,7 @@ def _cluster_report(records: list[dict[str, Any]]) -> dict[str, Any]:
             "sampleCount": len(usable),
             "message": "Profiles do not contain enough distinct patterns for clustering.",
             "silhouetteScore": None,
+            "clusters": [],
             "assignments": [],
         }
     assignments = []
@@ -343,12 +428,83 @@ def _cluster_report(records: list[dict[str, Any]]) -> dict[str, Any]:
             "alumniId": str(record.get("id") or ""),
             "userId": record.get("userId") or "",
             "cluster": int(label),
+            "program": record.get("program", ""),
+            "employment": record.get("employed", "Unknown"),
+            "jobTitle": record.get("jobTitle", ""),
+            "years": record.get("years", ""),
+            "gradYear": record.get("gradYear", ""),
+            "skills": record.get("skills", []),
+        })
+    vocabulary = set(SKILL_TAXONOMY)
+    for record in usable:
+        vocabulary.update(str(skill).strip() for skill in record.get("skills", []) if str(skill).strip())
+    demand: Counter[str] = Counter()
+    display_names = {}
+    for job in jobs or []:
+        for skill in _extract_skills(_job_text(job), vocabulary):
+            key = skill.casefold()
+            demand[key] += 1
+            display_names.setdefault(key, skill)
+    clusters = []
+    for cluster_id in sorted(set(best["labels"])):
+        members = [
+            record for record, label in zip(usable, best["labels"])
+            if int(label) == int(cluster_id)
+        ]
+        skill_counts: Counter[str] = Counter(
+            str(skill).strip().casefold()
+            for record in members for skill in record.get("skills", [])
+            if str(skill).strip()
+        )
+        employment_counts = dict(Counter(
+            record.get("employed", "Unknown") or "Unknown" for record in members
+        ))
+
+        def numeric_average(key: str) -> float | None:
+            values = []
+            for member in members:
+                try:
+                    values.append(float(member.get(key, "")))
+                except (TypeError, ValueError):
+                    continue
+            return round(sum(values) / len(values), 1) if values else None
+
+        underskilled = []
+        for skill, job_count in demand.items():
+            missing = sum(
+                skill not in {
+                    str(item).strip().casefold()
+                    for item in member.get("skills", [])
+                }
+                for member in members
+            )
+            if missing:
+                underskilled.append({
+                    "skill": display_names[skill],
+                    "jobDemand": job_count,
+                    "alumniMissing": missing,
+                })
+        underskilled.sort(
+            key=lambda item: (-item["alumniMissing"], -item["jobDemand"], item["skill"].casefold())
+        )
+        clusters.append({
+            "cluster": int(cluster_id),
+            "memberCount": len(members),
+            "employmentCounts": employment_counts,
+            "averageYearsExperience": numeric_average("years"),
+            "averageGraduationYear": numeric_average("gradYear"),
+            "topSkills": [
+                {"skill": display_names.get(skill, skill), "count": count}
+                for skill, count in skill_counts.most_common(5)
+            ],
+            "underskilledSkills": underskilled[:5],
         })
     return {
         "status": "trained",
         "sampleCount": len(usable),
         "clusterCount": len(set(best["labels"])),
         "silhouetteScore": round(best["score"], 4),
+        "clusters": clusters,
         "assignments": assignments,
     }
 
@@ -436,6 +592,19 @@ def analyze(request: AnalysisRequest) -> dict[str, Any]:
                 "similarity": round(float(similarity[person_index, course_offset + course_index]), 4),
             })
     course_matches.sort(key=lambda item: item["similarity"], reverse=True)
+    alignment_similarity = _similarities(job_docs + course_docs)
+    job_course_alignment = []
+    for job_index, job in enumerate(jobs):
+        for course_index, course in enumerate(courses):
+            job_course_alignment.append({
+                "jobId": str(job.id or ""),
+                "jobTitle": job.title,
+                "courseId": str(course.id or ""),
+                "courseTitle": course.title,
+                "program": course.program,
+                "score": round(float(alignment_similarity[job_index, len(jobs) + course_index]), 4),
+            })
+    job_course_alignment.sort(key=lambda item: item["score"], reverse=True)
 
     recommendations = []
     for person in alumni:
@@ -464,24 +633,34 @@ def analyze(request: AnalysisRequest) -> dict[str, Any]:
                 ],
             })
 
+    label_by_user_id = {
+        item.userId: item.label for item in request.alignmentLabels
+    }
     alignment_records = [
         person for person in alumni
-        if person.get("jobTitle", "").strip()
-        and person.get("employed", "Unknown") in ("Employed", "Self Employed")
+        if person.get("userId") and person["userId"] in label_by_user_id
     ]
-    alignment_labels = [
-        "Aligned" if _is_course_related_title(person["jobTitle"]) else "Not aligned"
-        for person in alignment_records
-    ]
+    alignment_labels = [label_by_user_id[person["userId"]] for person in alignment_records]
+
+    def alignment_features(person: dict[str, Any]) -> str:
+        return clean_text(" ".join([
+            person.get("program", ""),
+            person.get("jobTitle", ""),
+            person.get("employed", ""),
+            person.get("years", ""),
+            person.get("gradYear", ""),
+            " ".join(person.get("skills", [])),
+        ]))
+
     alignment = _classifier_report(
         alignment_records,
         alignment_labels,
         DecisionTreeClassifier(max_depth=4, class_weight="balanced", random_state=42),
-        lambda person: clean_text(" ".join([
-            person.get("program", ""), " ".join(person.get("skills", [])),
-        ])),
+        alignment_features,
+        prediction_records=alumni,
     )
-    alignment["targetDefinition"] = "Course-related job-title keyword label; see the shared COURSE_KEYWORDS rule."
+    alignment["targetDefinition"] = "Alumni Affairs Office labels: Aligned, Partially Aligned, or Not Aligned."
+    alignment["labelSource"] = "alumni_alignment_labels"
 
     employment_records = [
         person for person in alumni
@@ -499,20 +678,11 @@ def analyze(request: AnalysisRequest) -> dict[str, Any]:
             person.get("program", ""), person.get("gradYear", ""),
             " ".join(person.get("skills", [])),
         ])),
+        prediction_records=alumni,
     )
     employability["targetDefinition"] = "Current survey employment status; job title and employment duration are excluded from predictors."
 
-    cluster = _cluster_report(alumni)
-    for assignment in cluster.get("assignments", []):
-        member = next(
-            (record for record in alumni if str(record.get("id") or "") == assignment["alumniId"]
-             and (record.get("userId") or "") == assignment["userId"]),
-            {},
-        )
-        assignment["program"] = member.get("program", "")
-        assignment["employment"] = member.get("employed", "Unknown")
-        assignment["jobTitle"] = member.get("jobTitle", "")
-        assignment["skills"] = member.get("skills", [])
+    cluster = _cluster_report(alumni, jobs)
 
     return {
         "sampleCount": len(alumni),
@@ -530,6 +700,7 @@ def analyze(request: AnalysisRequest) -> dict[str, Any]:
                 "status": "ready",
                 "jobMatches": job_matches,
                 "courseMatches": course_matches,
+                "jobCourseAlignment": job_course_alignment,
                 "recommendations": recommendations,
                 "courseCatalogCount": len(courses),
             },

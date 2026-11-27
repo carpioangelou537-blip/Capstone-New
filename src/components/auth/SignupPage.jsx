@@ -9,6 +9,7 @@ export default function SignupPage({ onSubmit, error, goLogin, goHome }) {
   const [lastName, setLastName] = useState("");
   const [program, setProgram] = useState(PROGRAM_OPTIONS[0]);
   const [gradYear, setGradYear] = useState(YEAR_OPTIONS[0]);
+  const [schoolId, setSchoolId] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -25,6 +26,7 @@ export default function SignupPage({ onSubmit, error, goLogin, goHome }) {
         lastName: lastName.trim(),
         program,
         gradYear,
+        schoolId: schoolId.trim(),
         email: email.trim(),
         password,
         confirmPassword,
@@ -67,6 +69,11 @@ export default function SignupPage({ onSubmit, error, goLogin, goHome }) {
               <input value={lastName} onChange={(e) => setLastName(e.target.value)} type="text" placeholder="Dela Cruz" autoComplete="family-name" required />
             </label>
           </div>
+
+          <label className="field">
+            <span>School ID <small>(optional)</small></span>
+            <input value={schoolId} onChange={(e) => setSchoolId(e.target.value)} type="text" placeholder="Enter your student ID" autoComplete="off" />
+          </label>
 
           <div className="field-pair">
             <label className="field">

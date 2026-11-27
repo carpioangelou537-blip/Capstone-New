@@ -2,13 +2,17 @@ import { useState } from "react";
 import Icon from "../ui/Icon";
 import EmptyState from "../ui/EmptyState";
 import { VerifyPill } from "../ui/Pills";
+import VerificationDocumentPreview from "../ui/VerificationDocumentPreview";
 
 export default function LoginAndVerificationPanel({
   alumni,
+  verificationDocuments = [],
   onApprove,
   onReject,
 }) {
   const [approvingIds, setApprovingIds] = useState(() => new Set());
+  const [visiblePendingCount, setVisiblePendingCount] = useState(8);
+  const [visibleReviewedCount, setVisibleReviewedCount] = useState(8);
   const pending = alumni.filter((a) => a.verificationStatus === "pending");
   const verified = alumni.filter((a) => a.verificationStatus === "verified").length;
   const reviewed = alumni.filter((a) => a.verificationStatus !== "pending");
@@ -44,14 +48,21 @@ export default function LoginAndVerificationPanel({
       </div>
       <div className="list-block" style={{ marginBottom: 22 }}>
         {pending.length === 0 && <EmptyState icon="shield" text="No alumni waiting for verification — every registration has been reviewed." />}
-        {pending.map((a) => (
+        {pending.slice(0, visiblePendingCount).map((a) => (
           <div className="list-item" key={a.id}>
             <div className="list-item-main">
               <div className="list-item-title">
                 {a.name}{a.isSelf ? " (You)" : ""}
                 {a.userId && <span className="pill muted" style={{ marginLeft: 8 }}>Online account</span>}
               </div>
-              <div className="list-item-sub">{a.program} · Class of {a.gradYear}</div>
+              <div className="list-item-sub">
+                {a.program} · Class of {a.gradYear}
+                {a.schoolId && ` · School ID ${a.schoolId}`}
+                {a.email && ` · ${a.email}`}
+              </div>
+              {verificationDocuments
+                .filter((document) => document.userId === a.userId)
+                .map((document) => <VerificationDocumentPreview document={document} key={document.id} />)}
             </div>
             <div className="list-item-actions">
               <button
@@ -67,6 +78,11 @@ export default function LoginAndVerificationPanel({
             </div>
           </div>
         ))}
+        {pending.length > visiblePendingCount && (
+          <button type="button" className="btn-ghost" onClick={() => setVisiblePendingCount((count) => count + 8)}>
+            View more pending ({pending.length - visiblePendingCount} remaining)
+          </button>
+        )}
       </div>
 
       <div className="overview-block-title">Reviewed accounts</div>
@@ -74,7 +90,7 @@ export default function LoginAndVerificationPanel({
         <table className="data-table">
           <thead><tr><th>Name</th><th>Program</th><th>Year</th><th>Status</th></tr></thead>
           <tbody>
-            {reviewed.map((a) => (
+            {reviewed.slice(0, visibleReviewedCount).map((a) => (
               <tr key={a.id}>
                 <td data-label="Name">
                   {a.name}{a.isSelf ? " (You)" : ""}{" "}
@@ -88,6 +104,11 @@ export default function LoginAndVerificationPanel({
           </tbody>
         </table>
       </div>
+      {reviewed.length > visibleReviewedCount && (
+        <button type="button" className="btn-ghost" style={{ marginTop: 12 }} onClick={() => setVisibleReviewedCount((count) => count + 8)}>
+          View more reviewed accounts ({reviewed.length - visibleReviewedCount} remaining)
+        </button>
+      )}
 
     </div>
   );

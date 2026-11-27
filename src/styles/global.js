@@ -415,6 +415,26 @@ html, body, #root, .tracer-root {
 .status-icon.rejected { background: rgba(163,51,51,0.12); color: var(--color-error); }
 .status-card h2 { font-family: var(--font-display); font-size: clamp(1.2rem, 4vw, 1.5rem); margin-bottom: 10px; }
 .status-card p { color: var(--color-muted); font-size: 0.9rem; line-height: 1.6; margin-bottom: 8px; }
+.status-card .panel-form label { color: var(--color-text); }
+.status-card .panel-form input, .status-card .panel-form select {
+  border-color: #d8d2d0; background: var(--white); color: var(--color-text);
+}
+.status-card .panel-form input:focus, .status-card .panel-form select:focus { background: var(--white); }
+.status-card .verification-file-input { padding: 8px; }
+.status-card .verification-file-input::file-selector-button {
+  margin-right: 10px; padding: 7px 10px; border: 0; border-radius: 6px;
+  background: var(--color-primary); color: var(--white); font: inherit; font-weight: 600; cursor: pointer;
+}
+.status-card .verification-file-input::file-selector-button:hover { background: var(--color-primary-strong); }
+.status-card .verification-file-hint { color: var(--color-muted); font-size: 0.76rem; margin: -6px 0 0; overflow-wrap: anywhere; }
+.verification-document-preview { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-width: 0; }
+.verification-document-thumbnail {
+  display: block; flex: 0 0 112px; width: 112px; height: 76px; overflow: hidden;
+  border: 1px solid #d8d2d0; border-radius: 6px; background: #f4f0ee;
+}
+.verification-document-thumbnail img { width: 100%; height: 100%; object-fit: contain; }
+.verification-document-details { min-width: 0; overflow-wrap: anywhere; font-size: 0.76rem; }
+.verification-document-details a { color: var(--color-primary); font-weight: 600; }
 .status-actions { display: flex; gap: 10px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
 
 /* ---------------------------------------------------------------- */
@@ -876,6 +896,30 @@ html, body, #root, .tracer-root {
   outline: none; border-color: var(--color-accent); background: rgba(255,255,255,0.1);
 }
 .panel-form select option { color: black; }
+.survey-skills-fieldset {
+  min-width: 0; border: 1px solid rgba(255,255,255,0.2); border-radius: 10px;
+  padding: 12px; margin: 0;
+}
+.survey-skills-fieldset legend { padding: 0 7px; font-size: 0.9rem; font-weight: 700; }
+.survey-skill-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 7px; }
+.panel-form .survey-skill-option {
+  min-width: 0; min-height: 38px; display: flex; flex-direction: row; align-items: center;
+  justify-content: flex-start; gap: 9px; padding: 7px 9px; border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 8px; background: rgba(255,255,255,0.035); color: inherit; cursor: pointer;
+  font-size: 0.8rem; line-height: 1.3; transition: background 0.15s ease, border-color 0.15s ease;
+}
+.panel-form .survey-skill-option:hover { border-color: var(--color-accent); background: rgba(255,255,255,0.09); }
+.panel-form .survey-skill-option.is-selected { border-color: var(--color-accent); background: rgba(255,255,255,0.12); }
+.panel-form .survey-skill-checkbox {
+  flex: 0 0 17px; width: 17px; height: 17px; margin: 0; padding: 0;
+  accent-color: var(--color-accent); cursor: pointer;
+}
+.panel-form .survey-other-skills { margin-top: 14px; }
+.survey-other-skills span { color: var(--color-muted); font-weight: 400; }
+.detail-panel .survey-skills-fieldset { border-color: #e6e1df; }
+.detail-panel .panel-form .survey-skill-option { border-color: #e6e1df; background: #fff; }
+.detail-panel .panel-form .survey-skill-option:hover { border-color: var(--color-primary); background: #faf7f6; }
+.detail-panel .panel-form .survey-skill-option.is-selected { border-color: var(--color-primary); background: rgba(92,15,26,0.06); }
 .panel-search { display: flex; gap: 8px; margin-bottom: 14px; }
 .panel-search input {
   min-width: 0; flex: 1; border: 1.5px solid #d8d2d0; border-radius: 8px; padding: 9px 11px;

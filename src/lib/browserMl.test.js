@@ -27,6 +27,14 @@ test("browser fallback runs all five classical ML techniques", () => {
       alumni,
       jobs: [{ id: "j1", title: "Python Developer", company: "Example", description: "Build apps with React", skills: ["Python", "SQL"] }],
       courses: [{ id: "c1", title: "Programming", program: "BS Computer Science", competencies: ["Python", "SQL"] }],
+      alignmentLabels: [
+        { userId: "u1", label: "Aligned" },
+        { userId: "u2", label: "Aligned" },
+        { userId: "u3", label: "Partially Aligned" },
+        { userId: "u4", label: "Partially Aligned" },
+        { userId: "u5", label: "Not Aligned" },
+        { userId: "u6", label: "Not Aligned" },
+      ],
       surveyResponses: [],
     });
 
@@ -36,11 +44,21 @@ test("browser fallback runs all five classical ML techniques", () => {
     assert.ok(result.techniques.nlp.courses[0].skills.includes("SQL"));
     assert.ok(result.techniques.tfidfCosine.jobMatches.find((match) => match.alumniId === "1").matchedSkills.includes("Python"));
     assert.equal(result.techniques.tfidfCosine.courseMatches.length, 4);
+    assert.equal(result.techniques.tfidfCosine.jobCourseAlignment.length, 1);
+    assert.ok(result.techniques.tfidfCosine.jobCourseAlignment[0].score > 0);
+    assert.ok(result.techniques.tfidfCosine.jobCourseAlignment[0].score <= 1);
     assert.equal(result.techniques.cart.status, "trained");
+    assert.deepEqual(Object.keys(result.techniques.cart.classCounts).sort(), ["Aligned", "Not Aligned", "Partially Aligned"].sort());
+    assert.equal(result.techniques.cart.populationPredictions.length, alumni.length);
     assert.equal(result.techniques.logisticRegression.status, "trained");
+    assert.equal(result.techniques.logisticRegression.populationPredictions.length, alumni.length);
+    assert.ok(result.techniques.logisticRegression.populationPredictions.every((item) => item.employedProbability >= 0 && item.employedProbability <= 1));
     assert.equal(result.techniques.cart.metrics.confusionMatrix.values.flat().reduce((sum, count) => sum + count, 0), 6);
     assert.equal(result.techniques.kmeans.status, "trained");
     assert.ok(Number.isFinite(result.techniques.kmeans.silhouetteScore));
+    assert.ok(result.techniques.kmeans.assignments.every((item) => "years" in item && "gradYear" in item && "employment" in item));
+    assert.ok(result.techniques.kmeans.clusters.every((item) => Array.isArray(item.underskilledSkills)));
+    assert.ok(result.techniques.kmeans.clusters.some((item) => item.underskilledSkills.length > 0));
 });
 
 test("browser fallback withholds supervised metrics without enough labeled examples", () => {
