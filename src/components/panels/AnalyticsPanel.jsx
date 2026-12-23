@@ -110,6 +110,25 @@ export default function AnalyticsPanel({
 
   return (
     <div className="panel-block">
+      <aside
+        role="note"
+        aria-label="Methods used in AI Analytics"
+        style={{
+          margin: "0 0 18px",
+          padding: "12px 14px",
+          borderLeft: "4px solid #8a6500",
+          borderRadius: 8,
+          background: "#fff3b0",
+          color: "#332800",
+          lineHeight: 1.6,
+        }}
+      >
+        <strong>Methods used in AI Analytics:</strong>{" "}
+        TF-IDF with cosine similarity for job-course comparison; CART decision
+        tree for admin-labeled alignment classes; K-means for alumni clustering;
+        and Logistic Regression for employability estimates. Individual Job
+        Alignment is a separate rule-based estimate, not an ML prediction.
+      </aside>
       <MLInsights
         alumni={alumni}
         jobs={activeJobs}
