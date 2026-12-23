@@ -1,10 +1,9 @@
 # Alumni Tracer System
 
-A React/Vite alumni tracking and career analytics application backed by
-Supabase. Alumni can maintain a profile, submit employment and skills surveys,
-find relevant job postings, and view alumni events. Administrators can verify
-accounts, manage alumni information, and review employment and skills
-analytics.
+A React/Vite alumni tracer backed by Supabase. Alumni can maintain a profile,
+submit employment and skills surveys, browse job postings, and view alumni
+events. Administrators can verify accounts, manage alumni information, review
+survey responses, publish jobs and events, and send notifications.
 
 ## Features added and changes made
 
@@ -32,7 +31,7 @@ analytics.
   login email, School ID, address, employment information, skills, and links
   to their private verification documents.
 - Skill entry offers selectable common skills and a free-text field for other
-  skills. Long alumni and analytics histories expand eight entries at a time.
+  skills. Long alumni and survey histories expand in manageable sections.
 - Survey responses are retained as history. Skill lists are deduplicated
   case-insensitively when submitted and displayed, avoiding duplicate chips
   and React keys.
@@ -43,16 +42,19 @@ analytics.
   their profiles and survey history.
 - Search alumni/user records by name and search survey results by the alumnus's
   name.
-- Review survey completion and employment summaries.
+- Search and review survey responses and employment details.
 - Publish and remove job postings, including a job description, required
   skills, and an external posting link.
 - Publish and remove events, including an event description; alumni can read
   the event details and RSVP.
-- Manage notifications and review analytics and activity.
-- Course competency management was removed from the admin interface and the
-  application no longer requests the retired `course_competencies` table.
+- Manage notifications and record administrative activity.
+- The evaluated website does not expose a machine-learning analytics page,
+  curriculum-course management, course-level alignment results, or trained
+  model metrics. Research prototypes and database scaffolding in this
+  repository are not evidence that these functions were part of the evaluated
+  build.
 
-### Career scores and recommendations
+### Career alignment estimate
 
 - **Job Alignment** is an explainable estimate based on employment status,
   current job-title category, and recognized IT/CS skills. Unemployed or
@@ -65,57 +67,16 @@ analytics.
   share of listed skills recognized as IT/CS skills. For other employed roles,
   each recognized IT/CS skill adds 25 points, capped at 100; for example,
   one recognized skill scores 25%, two score 50%, and three score 75%.
-- Job recommendations combine TF-IDF/cosine profile similarity (70%) and
-  exact required-skill coverage (30%). Postings with no profile/skill evidence
-  are excluded. Match scores are rankings, not predictions of hiring success.
-- Job descriptions are used as text input for skill extraction. Admin analytics
-  use verified alumni and the newest survey response per alumnus where
-  applicable.
-- Alumni can mark applications as applied; application records are stored
-  separately from simply viewing a posting.
 
-### Machine-learning implementation
+### Advanced analytics status
 
-The app uses classical machine learning only. There is a Python API using
-scikit-learn and an in-browser fallback so core insights continue to work when
-the API is not running.
-
-- NLP text preprocessing and skill extraction.
-- TF-IDF and cosine similarity for job/profile and course-related matching.
-- CART decision tree for career-outcome alignment classification.
-- K-Means clustering for alumni career trends.
-- Logistic regression for employability outcomes.
-- Supervised evaluation reports accuracy, macro precision, macro recall,
-  macro F1, and a confusion matrix when there is sufficient labeled data.
-  K-Means reports a silhouette score when it can be calculated. Insufficient
-  or unknown labels are not presented as valid trained-model results.
-- The four thesis techniques use the specified data and targets:
-  - **TF-IDF + cosine similarity** compares job descriptions and required job
-    skills with curriculum course skills and syllabus topics; each job-course
-    score is from 0 to 1. Job skills come from `jobs.skills` and extracted
-    description text.
-  - **CART** classifies alumni as Aligned, Partially Aligned, or Not Aligned
-    using admin-entered labels in `alumni_alignment_labels`. It does not infer
-    training labels from job-title keywords; it waits for enough labeled
-    examples to cross-validate.
-  - **K-Means** includes program, skills, job title, years of experience,
-    employment status, and graduation year, and summarizes job-demand skill
-    gaps by cluster.
-  - **Logistic Regression** uses historical employment status, program,
-    graduation year, and skills to estimate an alumnus's employed probability.
-    The private latest estimate is available to that alumnus in Career Tools;
-    it is not a hiring guarantee.
-- Admins can add curriculum courses with skills and syllabus topics and label
-  verified alumni in AI Analytics. Curriculum data is readable to signed-in
-  alumni for course-aware recommendations; manual labels and saved
-  employability predictions remain owner/admin restricted.
-- The Python service is optional. The browser implementation is used by
-  default, and a configured but unavailable API falls back to browser analysis.
-  The frontend has no default localhost API dependency.
-- Names and contact information are excluded from the analysis API payload.
-
-These models and scores describe the available profile and posting data; they
-do not guarantee a particular career or hiring outcome.
+The evaluated website does not present TF-IDF/CART/K-Means/logistic-regression
+results, skill-gap recommendations, employability predictions, report exports,
+or aggregate employment/alignment rates by program or graduation year. The
+repository retains research code and optional schema scaffolding for some of
+these ideas; those prototypes are not enabled in the evaluated UI. Do not
+report model metrics or outcome aggregates without sufficient, authorized,
+verified alumni-outcome data and validation.
 
 ### Landing page media and sharing
 
@@ -130,12 +91,15 @@ do not guarantee a particular career or hiring outcome.
 
 1. Install Node.js supported by `package.json` and install dependencies:
    `npm install`
-2. Configure the Supabase URL and anon key in the frontend environment.
+2. Configure the Supabase URL and either its anon key or publishable key in the
+   frontend environment.
    Add the app origin to Supabase Auth's allowed redirect URLs for password
    recovery emails to return to the app.
 3. Start the frontend:
    `npm run dev`
-4. Optionally run the Python API:
+4. The Python API is a research prototype and is not required by, or exposed in,
+   the evaluated website. It should not be used to represent the evaluated
+   build's capabilities.
    - Install Python 3.10 or newer.
    - Install API dependencies: `python -m pip install -r backend/requirements.txt`
    - Start the service: `python -m uvicorn backend.ml_service:app --reload`
@@ -147,6 +111,10 @@ do not guarantee a particular career or hiring outcome.
 Run SQL in the Supabase SQL Editor for the same project configured in the
 frontend environment. These scripts have different scopes:
 
+The schema includes some research/target-design tables that the evaluated
+website does not read or display. A table's presence in Supabase does not mean
+its associated analytics feature is implemented in the evaluated build.
+
 ### DFD/ERD database mapping
 
 | DB | DFD/ERD name | Supabase table or column | Purpose / current app flow |
@@ -154,18 +122,18 @@ frontend environment. These scripts have different scopes:
 | DB1 | `auth.user` | `auth.users` | Supabase Auth login accounts; managed by Supabase |
 | DB2 | `profiles` | `public.alumni` | Alumni and admin profiles |
 | DB3 | `alumni_survey_response` | `public.survey_responses` | Submitted employment and skills survey history |
-| DB4 | `job_recommendation` | `public.skill_recommendations` | AI skill recommendations |
+| DB4 | `job_recommendation` | `public.skill_recommendations` | Research/legacy table; not displayed by the evaluated website |
 | DB5 | `notification` | `public.notifications` (`title`, `body`, `type`, `created_by`) | Admin-created messages; legacy `text` remains synchronized with `body` for the current app |
 | DB6 | `posts` | `public.events` (`title`, `date`, `type`, `description`) | Admin-created event postings |
 | DB7 | `posts_response` | `public.posts_response` | Alumni RSVP status and optional feedback; admins can see who is going |
-| DB8 | `job_alignment` | `public.job_alignment` | Per-user job/course alignment result storage; the current app calculates alignment on demand |
+| DB8 | `job_alignment` | `public.job_alignment` | Legacy/target-design storage; the evaluated app calculates its individual rule-based estimate on demand |
 | DB9 | `user_skills` | `public.alumni.skills` | Skills stored as a JSONB column on the alumni profile |
 | DB10 | `alumni_job_history` | `public.alumni_job_history` | Job history per alumnus; retained but not currently used by the app |
 | DB11 | `jobs` | `public.jobs` | Admin-posted job suggestions |
-| DB12 | `curriculum_courses` | `public.curriculum_courses` | Admin-maintained course skills and syllabus topics for TF-IDF/cosine alignment |
-| DB13 | `alignment_labels` | `public.alumni_alignment_labels` | Admin-labeled CART targets: Aligned, Partially Aligned, or Not Aligned |
-| DB14 | `employability_predictions` | `public.employability_predictions` | Latest Logistic Regression estimate; readable by the alumnus and admins |
-| DB15 | `AI analytics runs` | `public.ai_analytics_runs` | Anonymized technique summaries, model metrics, and aggregate source counts |
+| DB12 | `curriculum_courses` | `public.curriculum_courses` | Research/target-design course catalog; no evaluated course-management UI |
+| DB13 | `alignment_labels` | `public.alumni_alignment_labels` | Research/target-design labels; no evaluated CART metrics UI |
+| DB14 | `employability_predictions` | `public.employability_predictions` | Research/target-design predictions; not shown by the evaluated website |
+| DB15 | `AI analytics runs` | `public.ai_analytics_runs` | Research/target-design summaries; not shown by the evaluated website |
 | DB16 | `verification documents` | `public.verification_documents` + private Storage bucket | Alumni verification proof metadata and secured file links |
 
 New event RSVPs are stored in `posts_response`, with one response per alumni
@@ -195,12 +163,11 @@ use it.
   table cleanup.
 - `src/supabase/registration_verification_analytics.sql` — adds School ID,
   private verification-document metadata and Storage policies, plus an
-  admin-only `ai_analytics_runs` table for anonymized aggregate model summaries.
-  Run this migration before using verification uploads or saved AI analytics.
-- `src/supabase/ml_methodology_data.sql` — adds the curriculum course catalog,
-  admin-managed alumni alignment labels, and per-alumnus employability
-  predictions. Run after the base schema and the registration/analytics
-  migration.
+  optional `ai_analytics_runs` research table. Run this migration before using
+  verification uploads; the evaluated website does not use the analytics table.
+- `src/supabase/ml_methodology_data.sql` — adds research/target-design tables
+  for curriculum courses, alignment labels, and employability predictions.
+  These tables are not required by the evaluated website.
 - `src/supabase/alumni_email.sql` — adds alumni email, Date of Birth, contact
   number, and address columns, plus the event description column and the
   event-read grant used by the app.
@@ -224,13 +191,14 @@ calendar date.
 
 1. **Initial application:** React/Vite app with alumni and admin views,
    authentication and registration screens, surveys, profiles, job listings,
-   events, notifications, analytics, and Supabase data access.
+   events, notifications, and Supabase data access.
 2. **Profile and navigation improvements:** personal profile editing,
    profile-photo support, admin profile details, survey modal behavior,
    application/event controls, and dashboard/sidebar navigation refinements.
-3. **Career analytics and ML:** added the Python/scikit-learn service and
-   browser ML implementation, model tests, job and skill matching, analytics,
-   fallback behavior, and improved alignment explanations.
+3. **Research prototypes:** added optional Python and browser analytics code
+   with model tests. These prototypes are not exposed as evaluated website
+   features; the live interface uses the documented individual rule-based
+   alignment estimate instead.
 4. **Data and UX refinements:** corrected role/course labels, separated job
    and skill metrics, improved partial skill scoring, removed duplicate or
    unwanted recommendation/analytics displays, retired course competency

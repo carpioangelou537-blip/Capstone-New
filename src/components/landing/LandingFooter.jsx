@@ -14,7 +14,7 @@ export default function LandingFooter({ onLogin, onGetStarted }) {
                 <div style={{ fontSize: "0.7rem" }}>St. Peter's College — Iligan City</div>
               </div>
             </div>
-            <p>An AI-driven alumni tracking and job-course alignment analytics system for the IT and CS programs.</p>
+            <p>An alumni tracer for maintaining employment records, reviewing individual alignment estimates, and sharing office updates.</p>
           </div>
           <div className="lp-footer">
             <h5>Navigate</h5>
@@ -33,7 +33,7 @@ export default function LandingFooter({ onLogin, onGetStarted }) {
         </div>
         <div className="lp-footer-bottom">
           <span>© {CURRENT_YEAR} St. Peter's College Alumni Affairs Office</span>
-          <span>AI-Driven Alumni Tracer &amp; Job-Course Alignment Analytics System</span>
+          <span>SPC IT/CS Alumni Tracer</span>
         </div>
       </div>
     </footer>

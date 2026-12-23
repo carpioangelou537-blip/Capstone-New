@@ -13,13 +13,13 @@ export default function LandingAbout() {
         <span className="lp-eyebrow">About the system</span>
         <h2>Built for one job: keep the Alumni Tracer honest.</h2>
         <p>
-          Every IT and CS graduate gets a living profile — updated through a short survey rather than a
-          one-time exit form. The Alumni Affairs Office verifies each account before it goes live, so the
-          data behind every chart and recommendation actually reflects real people.
+          IT and CS alumni can keep their employment and skills information current through tracer
+          surveys. The Alumni Affairs Office reviews registrations before restricted account features
+          become available.
         </p>
         <p>
-          From there, the system does the matching: skills against job postings, job titles against course
-          curricula, and outcomes against the programs that produced them.
+          The system records survey history, provides an individual rule-based job-alignment estimate,
+          and lets alumni browse job postings and events published by the office.
         </p>
       </div>
       <div className="about-visual">
@@ -29,11 +29,11 @@ export default function LandingAbout() {
         </div>
         <div className="about-visual-row">
           <div className="about-visual-icon"><Icon name="chart" size={17} /></div>
-          <div className="about-visual-text"><b>Live alignment scoring</b><span>Skills vs. market demand, always current</span></div>
+          <div className="about-visual-text"><b>Individual alignment estimate</b><span>Based on reported employment, role, and recognized skills</span></div>
         </div>
         <div className="about-visual-row">
-          <div className="about-visual-icon"><Icon name="academic" size={17} /></div>
-          <div className="about-visual-text"><b>Program-level insight</b><span>Which courses translate into hires</span></div>
+          <div className="about-visual-icon"><Icon name="brief" size={17} /></div>
+          <div className="about-visual-text"><b>AAO-published job postings</b><span>Review openings and their listed requirements</span></div>
         </div>
       </div>
     </section>

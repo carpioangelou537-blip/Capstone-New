@@ -9,7 +9,7 @@ export default function LandingFeatures() {
       <div className="lp-head">
         <span className="lp-eyebrow">Key features</span>
         <h2>Everything the Alumni Affairs Office needs, in one place.</h2>
-        <p>Six modules cover tracking, careers, surveys, alignment, analytics, and outreach.</p>
+        <p>Six modules cover alumni records, surveys, job alignment, job postings, events, and announcements.</p>
       </div>
       <div className="lp-feature-grid">
         {LANDING_FEATURES.map((f, i) => (

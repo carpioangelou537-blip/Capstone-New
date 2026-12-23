@@ -61,7 +61,7 @@ export function AlumniDashboardOverview({ me, jobs, events, notifications, onNav
       {!me.surveyCompleted && (
         <div className="lock-banner">
           <Icon name="doc" size={18} />
-          <span>You haven't completed your alumni survey yet — finish it to unlock job matches and analytics.</span>
+          <span>You haven't completed your alumni survey yet — submit it to update your tracer record and job alignment estimate.</span>
         </div>
       )}
 
@@ -112,7 +112,7 @@ export function AlumniDashboardOverview({ me, jobs, events, notifications, onNav
       </div>
       <div className="overview-link-sub" style={{ margin: "6px 0 10px" }}>
         {skillAlignment.totalSkills
-          ? `${skillAlignment.matchedSkills.length} recognized IT/CS-related skill${skillAlignment.matchedSkills.length === 1 ? "" : "s"} among ${skillAlignment.totalSkills} listed. IT/CS-related jobs receive full skill credit; other employed roles receive half credit.`
+          ? `${skillAlignment.matchedSkills.length} recognized IT/CS-related skill${skillAlignment.matchedSkills.length === 1 ? "" : "s"} among ${skillAlignment.totalSkills} listed. Direct IT/CS roles use the share of recognized skills; other employed roles add 25 points per recognized skill, up to 100.`
           : "Add skills such as React or SQL to your profile to see your IT/CS skill alignment."}
       </div>
     </div>

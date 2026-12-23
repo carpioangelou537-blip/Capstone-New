@@ -663,13 +663,8 @@ export async function fetchAll({ userId, isAdmin = false, onAlumniLoaded } = {})
     ["notifications", fetchNotifications],
     ["surveyResponses", fetchSurveyResponses],
     ["skillsHistory", fetchSkillsHistory],
-    ["skillRecommendations", fetchSkillRecommendations],
     ["adminActivityLogs", fetchAdminActivityLogs],
     ["verificationDocuments", () => fetchVerificationDocuments(userId, isAdmin)],
-    ...(isAdmin ? [["aiAnalyticsRuns", fetchAiAnalyticsRuns]] : []),
-    ["curriculumCourses", fetchCurriculumCourses],
-    ...(isAdmin ? [["alignmentLabels", fetchAlumniAlignmentLabels]] : []),
-    ["employabilityPredictions", () => fetchEmployabilityPredictions(userId, isAdmin)],
   ];
   const results = await Promise.all(resources.map(async ([name, fetchResource]) => {
     try {

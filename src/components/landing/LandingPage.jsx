@@ -4,11 +4,10 @@ import LandingMedia from "./LandingMedia";
 import LandingAbout from "./LandingAbout";
 import LandingFeatures from "./LandingFeatures";
 import LandingSteps from "./LandingSteps";
-import LandingStats from "./LandingStats";
 import LandingCTA from "./LandingCTA";
 import LandingFooter from "./LandingFooter";
 
-export default function LandingPage({ alumni, onGetStarted, onLogin }) {
+export default function LandingPage({ onGetStarted, onLogin }) {
   return (
     <div className="landing-page">
       <nav className="landing-nav">
@@ -32,7 +31,6 @@ export default function LandingPage({ alumni, onGetStarted, onLogin }) {
       <LandingMedia />
       <LandingFeatures />
       <LandingSteps />
-      <LandingStats alumni={alumni} />
       <LandingCTA onGetStarted={onGetStarted} />
       <LandingFooter onLogin={onLogin} onGetStarted={onGetStarted} />
     </div>

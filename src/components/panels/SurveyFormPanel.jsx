@@ -154,7 +154,7 @@ export default function SurveyFormPanel({
           </label>
         </fieldset>
         <button type="submit" className="btn-primary btn-block" style={{ maxWidth: 240 }}>{submitLabel}</button>
-        {done && <span className="confirm-badge"><Icon name="check" size={13} /> Survey on file — this feeds AAO's analytics</span>}
+        {done && <span className="confirm-badge"><Icon name="check" size={13} /> Survey on file — available for review by the AAO</span>}
       </form>
 
       <div className="overview-block-title" style={{ marginTop: 24 }}>My survey history</div>

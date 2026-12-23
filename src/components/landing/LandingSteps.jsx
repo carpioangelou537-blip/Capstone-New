@@ -10,7 +10,7 @@ export default function LandingSteps() {
           <span className="lp-eyebrow" style={{ color: "var(--white)", background: "rgba(255,255,255,0.12)" }}>
             How it works
           </span>
-          <h2>From registration to insight, in four steps.</h2>
+          <h2>From registration to tracer records, in four steps.</h2>
           <p>Each step unlocks the next — nothing is skipped, and nothing is assumed.</p>
         </div>
         <div className="steps-row">

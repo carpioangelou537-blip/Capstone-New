@@ -6,7 +6,6 @@ import {
   SEED_NOTIFICATIONS,
   SEED_SURVEY_RESPONSES,
   SEED_SKILLS_HISTORY,
-  SEED_SKILL_RECOMMENDATIONS,
   SEED_ACTIVITY_LOGS,
 } from "../lib/seed";
 import * as api from "../lib/supabaseService";
@@ -24,13 +23,8 @@ export function useSupabaseData(user, refreshKey = 0) {
   const [notifications, setNotifications] = useState(SEED_NOTIFICATIONS);
   const [surveyResponses, setSurveyResponses] = useState(SEED_SURVEY_RESPONSES);
   const [skillsHistory, setSkillsHistory] = useState(SEED_SKILLS_HISTORY);
-  const [skillRecommendations, setSkillRecommendations] = useState(SEED_SKILL_RECOMMENDATIONS);
   const [adminActivityLogs, setAdminActivityLogs] = useState(SEED_ACTIVITY_LOGS);
   const [verificationDocuments, setVerificationDocuments] = useState([]);
-  const [aiAnalyticsRuns, setAiAnalyticsRuns] = useState([]);
-  const [curriculumCourses, setCurriculumCourses] = useState([]);
-  const [alignmentLabels, setAlignmentLabels] = useState([]);
-  const [employabilityPredictions, setEmployabilityPredictions] = useState([]);
   const [dbStatus, setDbStatus] = useState("idle");
   const [loading, setLoading] = useState(false);
   const [alumniReady, setAlumniReady] = useState(false);
@@ -51,13 +45,8 @@ export function useSupabaseData(user, refreshKey = 0) {
       setNotifications(SEED_NOTIFICATIONS);
       setSurveyResponses(SEED_SURVEY_RESPONSES);
       setSkillsHistory(SEED_SKILLS_HISTORY);
-      setSkillRecommendations(SEED_SKILL_RECOMMENDATIONS);
       setAdminActivityLogs(SEED_ACTIVITY_LOGS);
       setVerificationDocuments([]);
-      setAiAnalyticsRuns([]);
-      setCurriculumCourses([]);
-      setAlignmentLabels([]);
-      setEmployabilityPredictions([]);
       setDbStatus("idle");
       setLoading(false);
       setAlumniReady(false);
@@ -76,13 +65,8 @@ export function useSupabaseData(user, refreshKey = 0) {
       setNotifications([]);
       setSurveyResponses([]);
       setSkillsHistory([]);
-      setSkillRecommendations([]);
       setAdminActivityLogs([]);
       setVerificationDocuments([]);
-      setAiAnalyticsRuns([]);
-      setCurriculumCourses([]);
-      setAlignmentLabels([]);
-      setEmployabilityPredictions([]);
     }
 
     setLoading(true);
@@ -110,13 +94,8 @@ export function useSupabaseData(user, refreshKey = 0) {
         if (!failedResources.has("notifications")) setNotifications(remote.notifications);
         if (!failedResources.has("surveyResponses")) setSurveyResponses(remote.surveyResponses);
         if (!failedResources.has("skillsHistory")) setSkillsHistory(remote.skillsHistory);
-        if (!failedResources.has("skillRecommendations")) setSkillRecommendations(remote.skillRecommendations);
         if (!failedResources.has("adminActivityLogs")) setAdminActivityLogs(remote.adminActivityLogs);
         if (!failedResources.has("verificationDocuments")) setVerificationDocuments(remote.verificationDocuments);
-        if (!failedResources.has("aiAnalyticsRuns")) setAiAnalyticsRuns(remote.aiAnalyticsRuns || []);
-        if (!failedResources.has("curriculumCourses")) setCurriculumCourses(remote.curriculumCourses || []);
-        if (!failedResources.has("alignmentLabels")) setAlignmentLabels(remote.alignmentLabels || []);
-        if (!failedResources.has("employabilityPredictions")) setEmployabilityPredictions(remote.employabilityPredictions || []);
         setDataErrors(remote.errors);
         remote.errors.forEach((error) => {
           console.error(`Could not load Supabase resource "${error.resource}".`, error.message);
@@ -156,13 +135,8 @@ export function useSupabaseData(user, refreshKey = 0) {
     notifications,
     surveyResponses,
     skillsHistory,
-    skillRecommendations,
     adminActivityLogs,
     verificationDocuments,
-    aiAnalyticsRuns,
-    curriculumCourses,
-    alignmentLabels,
-    employabilityPredictions,
     me,
     loading,
     dbStatus,
@@ -175,12 +149,7 @@ export function useSupabaseData(user, refreshKey = 0) {
     setNotifications,
     setSurveyResponses,
     setSkillsHistory,
-    setSkillRecommendations,
     setAdminActivityLogs,
     setVerificationDocuments,
-    setAiAnalyticsRuns,
-    setCurriculumCourses,
-    setAlignmentLabels,
-    setEmployabilityPredictions,
   };
 }

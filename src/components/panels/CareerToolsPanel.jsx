@@ -1,9 +1,8 @@
 import { useState } from "react";
 import EmptyState from "../ui/EmptyState";
 import Icon from "../ui/Icon";
-import MLInsights from "./MLInsights";
 
-export default function CareerToolsPanel({ me, jobs, alumni, courses = [], surveyResponses, employabilityPredictions = [] }) {
+export default function CareerToolsPanel({ jobs }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [visibleJobsCount, setVisibleJobsCount] = useState(10);
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
@@ -15,14 +14,6 @@ export default function CareerToolsPanel({ me, jobs, alumni, courses = [], surve
 
   return (
     <div className="panel-block">
-      <MLInsights
-        alumni={alumni}
-        jobs={jobs}
-        courses={courses}
-        surveyResponses={surveyResponses}
-        currentAlumnus={me}
-        employabilityPrediction={employabilityPredictions.find((item) => item.userId === me.userId) || null}
-      />
       {jobs.length === 0 && <EmptyState icon="brief" text="No postings yet — check back once the AAO publishes openings." />}
       {jobs.length > 0 && (
         <section>

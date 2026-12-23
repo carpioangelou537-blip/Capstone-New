@@ -10,7 +10,6 @@ import ManageUsersPanel from "../panels/ManageUsersPanel";
 import AlumniInfoPanel from "../panels/AlumniInfoPanel";
 import SurveyResultsPanel from "../panels/SurveyResultsPanel";
 import NotifyComposerPanel from "../panels/NotifyComposerPanel";
-import AnalyticsPanel from "../panels/AnalyticsPanel";
 import JobsAdminPanel from "../panels/JobsAdminPanel";
 import EventsAdminPanel from "../panels/EventsAdminPanel";
 import SurveyFormPanel from "../panels/SurveyFormPanel";
@@ -29,10 +28,6 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
     surveyResponses,
     skillsHistory,
     verificationDocuments,
-    aiAnalyticsRuns,
-    curriculumCourses,
-    alignmentLabels,
-    employabilityPredictions,
     actions,
   } = domain;
   const safeMe = me || {
@@ -233,22 +228,6 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
               onDelete={actions.deleteNotification}
             />
           );
-        case "View AI Analytics":
-          return (
-            <AnalyticsPanel
-              alumni={alumni}
-              jobs={jobs}
-              surveyResponses={surveyResponses}
-              analyticsRuns={aiAnalyticsRuns}
-              curriculumCourses={curriculumCourses}
-              alignmentLabels={alignmentLabels}
-              onAnalyticsSaved={actions.saveAiAnalyticsRun}
-              onSaveEmployabilityPredictions={actions.saveEmployabilityPredictions}
-              onAddCurriculumCourse={actions.addCurriculumCourse}
-              onRemoveCurriculumCourse={actions.removeCurriculumCourse}
-              onSaveAlignmentLabel={actions.saveAlignmentLabel}
-            />
-          );
         case "Career Tools & Job Postings":
           return <JobsAdminPanel jobs={jobs} onAdd={actions.addJob} onRemove={actions.removeJob} />;
         case "Manage Event Posting":
@@ -272,16 +251,7 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
       case "Job Alignment":
         return <JobAlignmentPanel me={safeMe} alumni={alumni} surveyResponses={surveyResponses} />;
       case "Career Tools":
-        return (
-          <CareerToolsPanel
-            me={safeMe}
-            jobs={jobs}
-            alumni={alumni}
-            courses={curriculumCourses}
-            surveyResponses={surveyResponses}
-            employabilityPredictions={employabilityPredictions}
-          />
-        );
+        return <CareerToolsPanel jobs={jobs} />;
       case "Events & Activities":
         return <EventsAlumniPanel events={events} onRsvp={actions.rsvpEvent} />;
       default:

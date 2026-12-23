@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { STYLES } from "./styles/global";
-import { uid, todayString, getSkillGaps } from "./lib/utils";
+import { uid, todayString } from "./lib/utils";
 import { PROGRAM_OPTIONS } from "./lib/constants";
 import * as api from "./lib/supabaseService";
 import { hasSupabaseEnv } from "./supabaseClient";
@@ -63,24 +63,14 @@ export default function App() {
     notifications,
     surveyResponses,
     skillsHistory,
-    skillRecommendations,
     adminActivityLogs,
     verificationDocuments,
-    aiAnalyticsRuns,
-    curriculumCourses,
-    alignmentLabels,
-    employabilityPredictions,
     setAlumni,
     setJobs,
     setEvents,
     setNotifications,
     setSurveyResponses,
-    setSkillRecommendations,
     setAdminActivityLogs,
-    setAiAnalyticsRuns,
-    setCurriculumCourses,
-    setAlignmentLabels,
-    setEmployabilityPredictions,
     dbStatus,
     alumniReady,
     alumniLoadError,
@@ -422,20 +412,6 @@ export default function App() {
         api
           .insertSkillsHistory({ id: uid(), userId: me.userId, skills, snapshotDate: todayString() })
           .catch(() => {});
-        const gaps = getSkillGaps({ ...me, skills }, jobs);
-        const recRows = gaps.map((g) => ({
-          id: uid(),
-          userId: me.userId,
-          skill: g.skill,
-          demand: g.demand,
-          reason:
-            g.demand === 1
-              ? "Requested by one current partner posting"
-              : `Requested across ${g.demand} current postings`,
-          createdAt: now,
-        }));
-        setSkillRecommendations(recRows);
-        api.replaceSkillRecommendations(me.userId, recRows).catch(() => {});
       }
       addToast("Survey submitted — thanks for the update!");
     },
@@ -686,67 +662,6 @@ export default function App() {
       addToast("Notification deleted.");
       return true;
     },
-    async saveAiAnalyticsRun(run) {
-      try {
-        const saved = await api.insertAiAnalyticsRun(run);
-        setAiAnalyticsRuns((runs) => [saved, ...runs].slice(0, 100));
-        return saved;
-      } catch (error) {
-        console.error("Could not save the AI analytics run.", error);
-        throw error;
-      }
-    },
-    async addCurriculumCourse(course) {
-      try {
-        const saved = await api.insertCurriculumCourse({ ...course, createdBy: user?.id });
-        setCurriculumCourses((courses) => [...courses, saved].sort((left, right) => (
-          left.program.localeCompare(right.program) || left.title.localeCompare(right.title)
-        )));
-        addToast("Curriculum course saved for job-course alignment.");
-      } catch (error) {
-        console.error("Could not save the curriculum course.", error);
-        addToast(`Could not save the curriculum course: ${error.message || "database request failed."}`);
-        throw error;
-      }
-    },
-    async removeCurriculumCourse(id) {
-      try {
-        await api.deleteCurriculumCourse(id);
-        setCurriculumCourses((courses) => courses.filter((course) => course.id !== id));
-        addToast("Curriculum course removed.");
-      } catch (error) {
-        console.error("Could not remove the curriculum course.", error);
-        addToast(`Could not remove the curriculum course: ${error.message || "database request failed."}`);
-        throw error;
-      }
-    },
-    async saveAlignmentLabel(userId, label) {
-      try {
-        const saved = await api.upsertAlumniAlignmentLabel(userId, label, user?.id);
-        setAlignmentLabels((labels) => [
-          saved,
-          ...labels.filter((item) => item.userId !== saved.userId),
-        ]);
-        addToast("Manual alignment label saved for CART training.");
-      } catch (error) {
-        console.error("Could not save the manual alignment label.", error);
-        addToast(`Could not save the alignment label: ${error.message || "database request failed."}`);
-        throw error;
-      }
-    },
-    async saveEmployabilityPredictions(runId, predictions) {
-      try {
-        const saved = await api.upsertEmployabilityPredictions(runId, predictions);
-        setEmployabilityPredictions((current) => [
-          ...saved,
-          ...current.filter((item) => !saved.some((record) => record.userId === item.userId)),
-        ]);
-        return saved;
-      } catch (error) {
-        console.error("Could not save employability predictions.", error);
-        throw error;
-      }
-    },
   };
 
   const domain = {
@@ -756,13 +671,8 @@ export default function App() {
     notifications,
     surveyResponses,
     skillsHistory,
-    skillRecommendations,
     adminActivityLogs,
     verificationDocuments,
-    aiAnalyticsRuns,
-    curriculumCourses,
-    alignmentLabels,
-    employabilityPredictions,
     actions,
   };
 
@@ -828,7 +738,7 @@ export default function App() {
       />
     );
   } else {
-    body = <LandingPage alumni={alumni} onGetStarted={() => setPage("signup")} onLogin={() => setPage("login")} />;
+    body = <LandingPage onGetStarted={() => setPage("signup")} onLogin={() => setPage("login")} />;
   }
 
   return (

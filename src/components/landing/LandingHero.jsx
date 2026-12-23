@@ -8,8 +8,8 @@ export default function LandingHero({ onGetStarted, onLogin }) {
           <span className="lp-eyebrow">SPC · IT &amp; CS Alumni Tracer</span>
           <h1 className="hero-title">Trace every graduate's <em>path</em> from classroom to career.</h1>
           <p className="hero-sub">
-            A single system for the Alumni Affairs Office and IT/CS graduates alike — track employment,
-            match skills to real job openings, and see which courses actually shape careers.
+            A shared space for the Alumni Affairs Office and IT/CS graduates to maintain tracer records,
+            review an individual job-alignment estimate, and browse office-published openings and events.
           </p>
           <div className="hero-ctas">
             <button className="btn-primary" onClick={onGetStarted}>Get Started <Icon name="arrow" size={16} /></button>
