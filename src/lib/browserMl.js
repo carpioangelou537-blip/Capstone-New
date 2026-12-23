@@ -758,7 +758,7 @@ export function analyzeInBrowser({
   surveyResponses = [],
 }) {
   const alumni = latestAlumni(sourceAlumni, surveyResponses)
-    .filter((person) => !["pending", "rejected"].includes(person.verificationStatus));
+    .filter((person) => person.role !== "admin" && !["pending", "rejected"].includes(person.verificationStatus));
   const vocabulary = new Set(SKILLS);
   alumni.forEach((person) => (person.skills || []).forEach((skill) => vocabulary.add(String(skill).trim())));
   jobs.forEach((job) => (job.skills || []).forEach((skill) => vocabulary.add(String(skill).trim())));

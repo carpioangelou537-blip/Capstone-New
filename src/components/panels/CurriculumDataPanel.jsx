@@ -17,6 +17,7 @@ export default function CurriculumDataPanel({
   courses,
   alignmentLabels,
   onAddCourse,
+  onUpdateCourse,
   onRemoveCourse,
   onSaveAlignmentLabel,
 }) {
@@ -29,6 +30,8 @@ export default function CurriculumDataPanel({
   const [visibleCourseCount, setVisibleCourseCount] = useState(8);
   const [savingUserIds, setSavingUserIds] = useState(() => new Set());
   const [error, setError] = useState("");
+  const [editingCourseId, setEditingCourseId] = useState(null);
+  const [savingCourse, setSavingCourse] = useState(false);
 
   useEffect(() => {
     setSelectedLabels(Object.fromEntries(alignmentLabels.map((item) => [item.userId, item.label])));
@@ -41,19 +44,41 @@ export default function CurriculumDataPanel({
   async function submitCourse(event) {
     event.preventDefault();
     setError("");
+    setSavingCourse(true);
     try {
-      await onAddCourse({
+      const course = {
         title: title.trim(),
         program,
         description: syllabus.trim(),
         competencies: splitSkills(competencies),
-      });
+      };
+      if (editingCourseId) await onUpdateCourse(editingCourseId, course);
+      else await onAddCourse(course);
       setTitle("");
       setSyllabus("");
       setCompetencies("");
+      setEditingCourseId(null);
     } catch (saveError) {
       setError(saveError.message || "Could not save curriculum data.");
+    } finally {
+      setSavingCourse(false);
     }
+  }
+
+  function editCourse(course) {
+    setEditingCourseId(course.id);
+    setTitle(course.title || "");
+    setProgram(course.program || PROGRAM_OPTIONS[0]);
+    setSyllabus(course.description || "");
+    setCompetencies((course.competencies || []).join(", "));
+    setError("");
+  }
+
+  function cancelCourseEdit() {
+    setEditingCourseId(null);
+    setTitle("");
+    setSyllabus("");
+    setCompetencies("");
   }
 
   async function saveLabel(userId) {
@@ -75,6 +100,8 @@ export default function CurriculumDataPanel({
   }
 
   async function removeCourse(id) {
+    const course = courses.find((item) => item.id === id);
+    if (!window.confirm(`Permanently remove ${course?.title || "this curriculum course"}?`)) return;
     setError("");
     try {
       await onRemoveCourse(id);
@@ -107,9 +134,14 @@ export default function CurriculumDataPanel({
         <label>Curriculum skills (comma separated)
           <input value={competencies} onChange={(event) => setCompetencies(event.target.value)} placeholder="JavaScript, SQL, Networking" />
         </label>
-        <button type="submit" className="btn-ghost" style={{ alignSelf: "flex-start" }}>
-          <Icon name="plus" size={14} /> Add curriculum course
-        </button>
+        <div className="list-item-actions">
+          <button type="submit" className="btn-ghost" style={{ alignSelf: "flex-start" }} disabled={savingCourse}>
+            <Icon name={editingCourseId ? "check" : "plus"} size={14} /> {savingCourse ? "Saving…" : editingCourseId ? "Save course changes" : "Add curriculum course"}
+          </button>
+          {editingCourseId && (
+            <button type="button" className="btn-ghost" disabled={savingCourse} onClick={cancelCourseEdit}>Cancel edit</button>
+          )}
+        </div>
       </form>
 
       {courses.length > 0 && (
@@ -119,15 +151,19 @@ export default function CurriculumDataPanel({
               <div className="list-item-main">
                 <div className="list-item-title">{course.title}</div>
                 <div className="list-item-sub">{course.program}</div>
+                {course.description && <div className="list-item-sub">{course.description}</div>}
                 {course.competencies.length > 0 && (
                   <div className="chip-row" style={{ marginTop: 6 }}>
                     {course.competencies.map((skill) => <span className="chip" key={`${course.id}-${skill}`}>{skill}</span>)}
                   </div>
                 )}
               </div>
-              <button type="button" className="btn-danger" onClick={() => removeCourse(course.id)} aria-label={`Remove ${course.title}`}>
-                <Icon name="trash" size={15} />
-              </button>
+              <div className="list-item-actions">
+                <button type="button" className="btn-ghost" onClick={() => editCourse(course)} aria-label={`Edit ${course.title}`}>Edit</button>
+                <button type="button" className="btn-danger" onClick={() => removeCourse(course.id)} aria-label={`Remove ${course.title}`}>
+                  <Icon name="trash" size={15} />
+                </button>
+              </div>
             </div>
           ))}
           {courses.length > visibleCourseCount && (

@@ -32,7 +32,8 @@
 --  Security model:
 --    - Admin access requires trusted Supabase app_metadata.role = 'admin'.
 --    - Alumni can read and modify only their own private records.
---    - Jobs, events, and notifications are public to read; admin-managed.
+--    - Active jobs, events, and notifications are public to read; jobs are
+--      admin-managed and inactive postings are visible only to admins.
 --    - `user_id` columns store the Supabase Auth user UUID.
 -- =====================================================================
 
@@ -169,10 +170,21 @@ create table if not exists public.jobs (
   description text default '',
   skills     jsonb default '[]'::jsonb,
   link       text default '',
+  employment_type text not null default 'Not specified',
+  is_active boolean not null default true,
   created_at timestamptz default timezone('utc', now())
 );
 alter table public.jobs add column if not exists created_by uuid;
 alter table public.jobs add column if not exists description text default '';
+alter table public.jobs add column if not exists employment_type text not null default 'Not specified';
+alter table public.jobs add column if not exists is_active boolean not null default true;
+update public.jobs set employment_type = 'Not specified' where employment_type is null or trim(employment_type) = '';
+update public.jobs set is_active = true where is_active is null;
+alter table public.jobs
+  alter column employment_type set default 'Not specified',
+  alter column employment_type set not null,
+  alter column is_active set default true,
+  alter column is_active set not null;
 
 -- ------------------------------- events --------------------------------
 create table if not exists public.events (
@@ -648,7 +660,8 @@ drop policy if exists "signed in delete alumni_job_history"     on public.alumni
 -- Public profile and account-linked data are visible only to their owner/admin.
 create policy "read alumni"                 on public.alumni                 for select
   using (user_id = auth.uid() or auth.jwt() -> 'app_metadata' ->> 'role' = 'admin');
-create policy "read jobs"                   on public.jobs                   for select using (true);
+create policy "read jobs"                   on public.jobs                   for select
+  using (is_active or (auth.jwt() -> 'app_metadata' ->> 'role' = 'admin'));
 create policy "read events"                 on public.events                 for select using (true);
 create policy "read notifications"          on public.notifications          for select using (true);
 create policy "read survey_responses"       on public.survey_responses       for select

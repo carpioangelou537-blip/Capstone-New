@@ -1,4 +1,4 @@
-import { CURRENT_YEAR, COURSE_KEYWORDS } from "./constants";
+import { CURRENT_YEAR, COURSE_KEYWORDS } from "./constants.js";
 
 export function uid() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -13,6 +13,15 @@ export function uid() {
 
 export function isEmployedStatus(status) {
   return status === "Employed" || status === "Self Employed";
+}
+
+export function isHttpLink(link) {
+  if (!link) return true;
+  try {
+    return ["http:", "https:"].includes(new URL(link).protocol);
+  } catch {
+    return false;
+  }
 }
 
 export function isJobRelatedToCourse(jobTitle) {

@@ -38,6 +38,8 @@ export default function SurveyFormPanel({
     () => initialSkills.filter((skill) => !SKILL_OPTIONS.some((option) => option.toLowerCase() === skill.toLowerCase())).join(", "),
   );
   const [done, setDone] = useState(me.surveyCompleted);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState(me.dateOfBirth || "");
   const [contactNumber, setContactNumber] = useState(me.contactNumber || "");
   const [address, setAddress] = useState(me.address || "");
@@ -50,25 +52,35 @@ export default function SurveyFormPanel({
     );
   })() : null;
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
     const skills = uniqueSkills([...selectedSkills, ...otherSkills.split(",")]);
-    if (showPersonalDetails) {
-      onSavePersonalDetails?.({
-        dateOfBirth,
-        contactNumber: contactNumber.trim(),
-        address: address.trim(),
+    setSaving(true);
+    setError("");
+    try {
+      if (showPersonalDetails && onSavePersonalDetails) {
+        const profileSaved = await onSavePersonalDetails({
+          dateOfBirth,
+          contactNumber: contactNumber.trim(),
+          address: address.trim(),
+        });
+        if (!profileSaved) return;
+      }
+      const saved = await onSubmit({
+        employed,
+        jobTitle: employed === "Employed" ? jobTitle.trim() : "",
+        companyName: employed === "Employed" ? companyName.trim() : "",
+        businessName: employed === "Self Employed" ? businessName.trim() : "",
+        years: employed === "Employed" || employed === "Self Employed" ? years.trim() : "",
+        skills,
       });
+      if (saved) setDone(true);
+      else setError("The survey was not saved. Review the error notification and try again.");
+    } catch (submitError) {
+      setError(submitError.message || "Could not submit the survey.");
+    } finally {
+      setSaving(false);
     }
-    onSubmit({
-      employed,
-      jobTitle: employed === "Employed" ? jobTitle.trim() : "",
-      companyName: employed === "Employed" ? companyName.trim() : "",
-      businessName: employed === "Self Employed" ? businessName.trim() : "",
-      years: employed === "Employed" || employed === "Self Employed" ? years.trim() : "",
-      skills,
-    });
-    setDone(true);
   }
 
   return (
@@ -153,7 +165,10 @@ export default function SurveyFormPanel({
             <input value={otherSkills} onChange={(e) => setOtherSkills(e.target.value)} placeholder="Type any other skills" />
           </label>
         </fieldset>
-        <button type="submit" className="btn-primary btn-block" style={{ maxWidth: 240 }}>{submitLabel}</button>
+        <button type="submit" className="btn-primary btn-block" style={{ maxWidth: 240 }} disabled={saving}>
+          {saving ? "Saving…" : done ? "Update survey" : submitLabel}
+        </button>
+        {error && <p role="alert" style={{ color: "var(--color-error)", margin: 0 }}>{error}</p>}
         {done && <span className="confirm-badge"><Icon name="check" size={13} /> Survey on file — available for review by the AAO</span>}
       </form>
 

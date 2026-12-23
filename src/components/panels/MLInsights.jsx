@@ -4,6 +4,43 @@ import { analyzeInBrowser, rankJobMatches } from "../../lib/browserMl";
 import { insertAiAnalyticsRun } from "../../lib/supabaseService";
 import Icon from "../ui/Icon";
 
+function MetricDetails({ metrics }) {
+  if (!metrics) return null;
+  const confusion = metrics.confusionMatrix;
+  const asPercent = (value) => `${Math.round(value * 100)}%`;
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div className="chip-row">
+        <span className="chip">Accuracy: {asPercent(metrics.accuracy)}</span>
+        <span className="chip">Macro precision: {asPercent(metrics.precisionMacro)}</span>
+        <span className="chip">Macro recall: {asPercent(metrics.recallMacro)}</span>
+        <span className="chip">Macro F1: {asPercent(metrics.f1Macro)}</span>
+      </div>
+      {confusion && (
+        <div className="table-wrap" style={{ marginTop: 10 }}>
+          <table className="data-table confusion-matrix">
+            <caption>Confusion matrix — rows are actual labels, columns are predicted labels</caption>
+            <thead>
+              <tr>
+                <th scope="col">Actual \ Predicted</th>
+                {confusion.labels.map((label) => <th scope="col" key={label}>{label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {confusion.values.map((row, index) => (
+                <tr key={confusion.labels[index]}>
+                  <th scope="row">{confusion.labels[index]}</th>
+                  {row.map((count, column) => <td key={`${index}-${column}`}>{count}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function MLInsights({
   alumni,
   jobs,
@@ -23,11 +60,10 @@ export default function MLInsights({
   const [visibleCartPredictionCount, setVisibleCartPredictionCount] = useState(8);
   const [visibleEmployabilityCount, setVisibleEmployabilityCount] = useState(8);
   const [saveMessage, setSaveMessage] = useState("");
-  const onAnalyticsSavedRef = useRef(onAnalyticsSaved);
-  const onSaveEmployabilityPredictionsRef = useRef(onSaveEmployabilityPredictions);
+  const [savingSnapshot, setSavingSnapshot] = useState(false);
   const lastSavedPayloadRef = useRef("");
-  onAnalyticsSavedRef.current = onAnalyticsSaved;
-  onSaveEmployabilityPredictionsRef.current = onSaveEmployabilityPredictions;
+  const lastSavedRunIdRef = useRef("");
+  const lastSavedPredictionsPayloadRef = useRef("");
   const payload = useMemo(
     () => JSON.stringify({ alumni, jobs, courses, alignmentLabels, surveyResponses }),
     [alumni, jobs, courses, alignmentLabels, surveyResponses],
@@ -38,17 +74,39 @@ export default function MLInsights({
     setLoading(true);
     setError("");
     setSaveMessage("");
+    setResult(null);
     setVisibleBestJobsCount(8);
     setVisibleAlignmentCount(8);
     setVisibleCartPredictionCount(8);
     setVisibleEmployabilityCount(8);
     const data = JSON.parse(payload);
-    async function applyAnalysisResult(analysisResult) {
-      setResult(analysisResult);
-      if (currentAlumnus || lastSavedPayloadRef.current === payload) return;
-      lastSavedPayloadRef.current = payload;
+    const analysis = isMlServiceConfigured()
+      ? analyzeCareerData(data, controller.signal)
+      : Promise.resolve().then(() => analyzeInBrowser(data));
+    analysis
+      .then(setResult)
+      .catch((requestError) => {
+        if (requestError.name === "AbortError") return;
+        try {
+          setResult(analyzeInBrowser(data));
+        } catch (fallbackError) {
+          setError(`Python service failed (${requestError.message}); browser analysis failed (${fallbackError.message}).`);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [payload]);
+
+  async function saveAnalyticsSnapshot() {
+      const snapshotAlreadySaved = lastSavedPayloadRef.current === payload;
+      const hasTrainedEmployabilityModel = result?.techniques?.logisticRegression?.status === "trained";
+      const predictionsAlreadySaved = lastSavedPredictionsPayloadRef.current === payload;
+      if (!result || savingSnapshot || (snapshotAlreadySaved && (!hasTrainedEmployabilityModel || predictionsAlreadySaved))) return;
+      setSavingSnapshot(true);
       setSaveMessage("Saving analytics snapshot…");
-      const { techniques = {} } = analysisResult;
+      const { techniques = {} } = result;
       const summarizeModel = (model) => ({
         status: model?.status || "unavailable",
         sampleCount: model?.sampleCount || 0,
@@ -61,7 +119,7 @@ export default function MLInsights({
         return counts;
       }, {});
       const alignmentScores = techniques.tfidfCosine?.jobCourseAlignment || [];
-      const employabilityPredictions = techniques.logisticRegression?.populationPredictions || [];
+      const predictions = techniques.logisticRegression?.populationPredictions || [];
       const summary = {
         nlp: {
           jobsProcessed: techniques.nlp?.jobsProcessed || 0,
@@ -94,62 +152,58 @@ export default function MLInsights({
         },
         logisticRegression: {
           ...summarizeModel(techniques.logisticRegression),
-          predictedOutcomeCounts: predictionCounts(employabilityPredictions),
-          averageEmployabilityEstimate: employabilityPredictions.length
-            ? Number((employabilityPredictions.reduce((sum, item) => sum + item.employedProbability, 0)
-              / employabilityPredictions.length).toFixed(4))
+          predictedOutcomeCounts: predictionCounts(predictions),
+          averageEmployabilityEstimate: predictions.length
+            ? Number((predictions.reduce((sum, item) => sum + item.employedProbability, 0) / predictions.length).toFixed(4))
             : null,
         },
       };
-      try {
-        const saved = await insertAiAnalyticsRun({
-          analysisMode: analysisResult.analysisMode || "browser",
-          sampleCount: analysisResult.sampleCount || 0,
-          sourceCounts: {
-            verifiedAlumni: data.alumni.filter((alumnus) => alumnus.verificationStatus === "verified").length,
-            jobs: data.jobs.length,
-            courses: data.courses.length,
-            manuallyLabeledAlumni: data.alignmentLabels.length,
-            surveyResponses: data.surveyResponses.length,
-          },
-          analysisData: summary,
-        });
-        onAnalyticsSavedRef.current?.(saved);
-        setSaveMessage("AI analytics snapshot saved.");
-        if (techniques.logisticRegression?.status === "trained") {
-          try {
-            await onSaveEmployabilityPredictionsRef.current?.(
-              saved.id,
-              techniques.logisticRegression.populationPredictions || [],
-            );
-          } catch (predictionError) {
-            setSaveMessage(`Analytics saved, but employability predictions could not be saved: ${predictionError.message || "database request failed."}`);
-          }
-        }
-      } catch (saveError) {
-        lastSavedPayloadRef.current = "";
-        console.error("Could not save the AI analytics snapshot.", saveError);
-        setSaveMessage(`Could not save AI analytics: ${saveError.message || "database request failed."}`);
-      }
-    }
-    const analysis = isMlServiceConfigured()
-      ? analyzeCareerData(data, controller.signal)
-      : Promise.resolve().then(() => analyzeInBrowser(data));
-    analysis
-      .then(applyAnalysisResult)
-      .catch((requestError) => {
-        if (requestError.name === "AbortError") return;
+      const data = JSON.parse(payload);
+      let saved;
+      if (snapshotAlreadySaved) {
+        saved = { id: lastSavedRunIdRef.current };
+      } else {
         try {
-          return applyAnalysisResult(analyzeInBrowser(data));
-        } catch (fallbackError) {
-          setError(`Python service failed (${requestError.message}); browser analysis failed (${fallbackError.message}).`);
+          saved = await insertAiAnalyticsRun({
+            analysisMode: result.analysisMode || "browser",
+            sampleCount: result.sampleCount || 0,
+            sourceCounts: {
+              verifiedAlumni: data.alumni.filter((person) => person.verificationStatus === "verified").length,
+              jobs: data.jobs.length,
+              courses: data.courses.length,
+              manuallyLabeledAlumni: data.alignmentLabels.length,
+              surveyResponses: data.surveyResponses.length,
+            },
+            analysisData: summary,
+          });
+        } catch (saveError) {
+          console.error("Could not save the AI analytics snapshot.", saveError);
+          setSaveMessage(`Could not save AI analytics: ${saveError.message || "database request failed."}`);
+          setSavingSnapshot(false);
+          return;
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [payload, currentAlumnus]);
+        onAnalyticsSaved?.(saved);
+        lastSavedPayloadRef.current = payload;
+        lastSavedRunIdRef.current = saved.id;
+      }
+
+      if (hasTrainedEmployabilityModel && !predictionsAlreadySaved) {
+        try {
+          if (!onSaveEmployabilityPredictions) throw new Error("Prediction saving is unavailable.");
+          await onSaveEmployabilityPredictions?.(saved.id, predictions);
+          lastSavedPredictionsPayloadRef.current = payload;
+          setSaveMessage(snapshotAlreadySaved
+            ? "Employability estimates saved."
+            : "Analytics snapshot and employability estimates saved.");
+        } catch (predictionError) {
+          console.error("Analytics snapshot saved, but employability estimates could not be saved.", predictionError);
+          setSaveMessage(`Snapshot saved; employability estimates could not be saved: ${predictionError.message || "database request failed."}`);
+        }
+      } else {
+        setSaveMessage("Analytics snapshot saved. Supervised predictions are unavailable until there is enough labeled data.");
+      }
+      setSavingSnapshot(false);
+  }
 
   if (loading) {
     return <div className="overview-block-title" style={{ marginTop: 18 }}>Analyzing skills and job matches…</div>;
@@ -157,8 +211,10 @@ export default function MLInsights({
   if (error) {
     return <div className="list-item" role="status" style={{ marginTop: 18 }}>{error}</div>;
   }
+  if (!result) return <div className="list-item-sub" role="status" style={{ marginTop: 18 }}>No analytics results are available.</div>;
 
   const techniques = result.techniques;
+  if (!techniques) return <p className="list-item-sub" role="status">No analytics results are available.</p>;
   const alumniNameById = new Map(alumni.map((person) => [String(person.id || ""), person.name]));
   const personId = String(currentAlumnus?.id || "");
   const userId = currentAlumnus?.userId || "";
@@ -172,6 +228,11 @@ export default function MLInsights({
     : techniques.tfidfCosine.jobMatches;
   const rankedMatches = rankJobMatches(matches);
   const recommendations = currentAlumnus ? rankedMatches.slice(0, 5) : [];
+  const skillRecommendations = currentAlumnus
+    ? (techniques.tfidfCosine.recommendations || []).filter((item) => (
+      (personId && item.alumniId === personId) || (userId && item.userId === userId)
+    )).slice(0, 5)
+    : [];
   const jobsById = new Map(jobs.map((job) => [String(job.id), job]));
   const bestJobs = !currentAlumnus
     ? jobs.map((job) => {
@@ -183,9 +244,33 @@ export default function MLInsights({
       return { job, average, matchedAlumni: relevantMatches.length };
     }).filter((item) => item.matchedAlumni > 0).sort((left, right) => right.average - left.average)
     : [];
+  const snapshotSavedForCurrentPayload = lastSavedPayloadRef.current === payload;
+  const predictionsSavedForCurrentPayload = lastSavedPredictionsPayloadRef.current === payload;
+  const canRetryPredictions = snapshotSavedForCurrentPayload
+    && techniques.logisticRegression?.status === "trained"
+    && !predictionsSavedForCurrentPayload;
 
   return (
     <div style={{ marginTop: 20 }}>
+      {!currentAlumnus && (
+        <div className="report-actions" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={savingSnapshot || (snapshotSavedForCurrentPayload && !canRetryPredictions)}
+            onClick={saveAnalyticsSnapshot}
+          >
+            {savingSnapshot
+              ? "Saving…"
+              : canRetryPredictions
+                ? "Retry employability estimate save"
+                : snapshotSavedForCurrentPayload
+                  ? "Current snapshot saved"
+                  : "Save analytics snapshot"}
+          </button>
+          <span className="list-item-sub">Analysis reads the current verified alumni, active job, course, and survey records. Saving is explicit.</span>
+        </div>
+      )}
       <section>
         <div className="overview-block-title">
           {currentAlumnus ? "Your recommended jobs" : "Job analytics · best-fit openings"}
@@ -194,7 +279,31 @@ export default function MLInsights({
           Match score weights TF-IDF profile similarity at 70% and exact required-skill coverage at 30%. It is a ranking—not a probability of getting hired. Zero-evidence matches are excluded.
         </p>
         {currentAlumnus && recommendations.length === 0 && (
-          <p className="list-item-sub">No relevant job matches yet. Complete your skills profile or check again when suitable jobs are posted.</p>
+          <div className="list-block">
+            <p className="list-item-sub">
+              {jobs.length === 0
+                ? "There are no active job postings to match right now."
+                : "No active posting has enough profile overlap to recommend at this time."}
+            </p>
+            {skillRecommendations.length > 0 ? (
+              <>
+                <div className="overview-block-title">Skills to build from current job demand</div>
+                {skillRecommendations.map((item) => (
+                  <div className="list-item" key={`${item.userId}-${item.skill}`}>
+                    <div className="list-item-main">
+                      <div className="list-item-title">{item.skill}</div>
+                      <div className="list-item-sub">Missing from your profile · required by {item.demand} current posting{item.demand === 1 ? "" : "s"}</div>
+                      {item.courses.length > 0 && (
+                        <div className="list-item-sub">Relevant curriculum: {item.courses.map((course) => course.title).join(", ")}</div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <p className="list-item-sub">Add current skills to your profile or check back when more job and curriculum data is available.</p>
+            )}
+          </div>
         )}
         {!currentAlumnus && bestJobs.length === 0 && (
           <p className="list-item-sub">No job postings currently have enough profile overlap to recommend to alumni.</p>
@@ -289,9 +398,9 @@ export default function MLInsights({
             {techniques.cart.status === "trained" ? (
               <>
                 <div className="list-item-sub">
-                  {techniques.cart.sampleCount} labeled alumni · {techniques.cart.crossValidationFolds}-fold CV ·
-                  {" "}{Math.round(techniques.cart.metrics.accuracy * 100)}% CV accuracy
+                    {techniques.cart.sampleCount} labeled alumni · {techniques.cart.crossValidationFolds}-fold cross-validation.
                 </div>
+                  <MetricDetails metrics={techniques.cart.metrics} />
                 <div className="chip-row" style={{ marginTop: 8 }}>
                   {Object.entries(techniques.cart.classCounts).map(([label, count]) => (
                     <span className="chip" key={label}>{label}: {count}</span>
@@ -324,6 +433,8 @@ export default function MLInsights({
             {techniques.kmeans.status !== "trained" ? (
               <p className="list-item-sub">{techniques.kmeans.message || "Insufficient profile variation to form clusters."}</p>
             ) : (
+              <>
+              <p className="list-item-sub">Silhouette score: {Number(techniques.kmeans.silhouetteScore).toFixed(3)} (closer to 1 indicates better-separated clusters; negative values may indicate overlap).</p>
               <div className="list-block">
                 {techniques.kmeans.clusters.map((cluster) => (
                   <div className="list-item" key={cluster.cluster}>
@@ -346,6 +457,7 @@ export default function MLInsights({
                   </div>
                 ))}
               </div>
+              </>
             )}
           </section>
 
@@ -354,10 +466,10 @@ export default function MLInsights({
             {techniques.logisticRegression.status === "trained" ? (
               <>
                 <p className="list-item-sub" style={{ marginBottom: 8 }}>
-                  {techniques.logisticRegression.sampleCount} historical employment records ·
-                  {" "}{Math.round(techniques.logisticRegression.metrics.accuracy * 100)}% stratified CV accuracy.
+                  {techniques.logisticRegression.sampleCount} verified alumni with known latest survey outcomes · stratified cross-validation.
                   Probabilities are estimates, not hiring guarantees.
                 </p>
+                <MetricDetails metrics={techniques.logisticRegression.metrics} />
                 <div className="list-block">
                   {(techniques.logisticRegression.populationPredictions || []).slice(0, visibleEmployabilityCount).map((prediction) => (
                     <div className="list-item" key={prediction.userId || prediction.alumniId}>

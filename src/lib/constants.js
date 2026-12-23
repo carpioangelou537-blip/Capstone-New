@@ -36,13 +36,17 @@ export const COURSE_KEYWORDS = [
 
 export const ADMIN_FEATURES = [
   { icon: "grid", title: "Dashboard", text: "A quick overview of the alumni network — new activity and pending items surface here first." },
-  { icon: "shield", title: "Login & Verification", text: "Review alumni registrations and follow up on password reset requests." },
-  { icon: "users", title: "Manage User Accounts", text: "Manage alumni account records and their access status." },
+  { icon: "shield", title: "Login & Verification", text: "Review alumni registrations and their submitted verification documents." },
+  { icon: "users", title: "Manage User Accounts", text: "Search, update, and manage verified alumni records." },
   { icon: "id", title: "View Alumni Information", text: "Browse alumni records — student details, employment history, and self-reported skills — in one monitored view." },
   { icon: "chart", title: "View Survey Results", text: "Search and review submitted tracer responses and employment details." },
   { icon: "bell", title: "Manage Notifications", text: "Send announcements, reminders, and alerts to alumni to keep engagement and response rates high." },
-  { icon: "brief", title: "Career Tools & Job Postings", text: "Publish or remove AAO job postings with descriptions, required skills, and links." },
+  { icon: "chart", title: "AI Analytics", text: "Review the available model metrics, clusters, predictions, and job-course alignment from verified alumni data." },
+  { icon: "chart", title: "Reports & Exports", text: "Filter aggregate employment and labeled-alignment reports by program and graduation year; export CSV or PDF." },
+  { icon: "doc", title: "Manage Curriculum", text: "Add and edit program courses, syllabus topics, competencies, and manual alignment labels." },
+  { icon: "brief", title: "Career Tools & Job Postings", text: "Create, edit, activate, and deactivate AAO job postings with requirements and links." },
   { icon: "calendar", title: "Manage Event Posting", text: "Set up and announce alumni events, then track attendee responses through the Events Response System." },
+  { icon: "clock", title: "Activity Log", text: "Review timestamped administrative changes and moderation actions." },
 ];
 
 export function getAlumniFeatures() {
@@ -50,7 +54,7 @@ export function getAlumniFeatures() {
     { icon: "grid", title: "Dashboard", text: "A quick overview of your profile, matches, and updates — jump straight to any module from here." },
     { icon: "doc", title: "Complete the Alumni Survey", text: "Share your employment status and current skills for your tracer record." },
     { icon: "chart", title: "Job Alignment", text: "View an individual rule-based estimate based on your reported role and recognized skills." },
-    { icon: "brief", title: "Career Tools", text: "Browse job postings published by the Alumni Affairs Office." },
+    { icon: "brief", title: "Career Tools", text: "Browse active job postings and see job matches, missing skills, and relevant curriculum recommendations." },
     { icon: "calendar", title: "Events & Activities", text: "Browse upcoming alumni events and respond — RSVP, decline, or leave feedback — through the Event Response System." },
   ];
 }

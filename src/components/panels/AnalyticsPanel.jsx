@@ -16,7 +16,6 @@ import { isEmployedStatus } from "../../lib/utils";
 import { extractJobSkills, latestSurveyResponses, mergeLatestSurveyResponses } from "../../lib/browserMl";
 import EmptyState from "../ui/EmptyState";
 import MLInsights from "./MLInsights";
-import CurriculumDataPanel from "./CurriculumDataPanel";
 
 const EMPLOYMENT_COLORS = {
   Employed: "#3a0a11",
@@ -59,13 +58,13 @@ export default function AnalyticsPanel({
   alignmentLabels = [],
   onAnalyticsSaved,
   onSaveEmployabilityPredictions,
-  onAddCurriculumCourse,
-  onRemoveCurriculumCourse,
-  onSaveAlignmentLabel,
 }) {
   const [visibleRunCount, setVisibleRunCount] = useState(8);
   const latestByUser = latestSurveyResponses(surveyResponses);
-  const verifiedAlumni = alumni.filter((alumnus) => alumnus.verificationStatus === "verified");
+  const activeJobs = jobs.filter((job) => job.isActive !== false);
+  const verifiedAlumni = alumni.filter((alumnus) => (
+    alumnus.role !== "admin" && alumnus.verificationStatus === "verified"
+  ));
   const currentAlumni = mergeLatestSurveyResponses(verifiedAlumni, surveyResponses);
   const employedCount = currentAlumni.filter((a) => isEmployedStatus(a.employed)).length;
   const selfEmployedCount = currentAlumni.filter((a) => a.employed === "Self Employed").length;
@@ -89,7 +88,7 @@ export default function AnalyticsPanel({
     freq[key].count += 1;
   }));
   const demand = {};
-  const extractedJobs = extractJobSkills(jobs, currentAlumni);
+  const extractedJobs = extractJobSkills(activeJobs, currentAlumni);
   extractedJobs.forEach((job) => new Set(job.skills.map((skill) => skill.toLowerCase())).forEach((key) => {
     demand[key] = (demand[key] || 0) + 1;
   }));
@@ -113,20 +112,12 @@ export default function AnalyticsPanel({
     <div className="panel-block">
       <MLInsights
         alumni={alumni}
-        jobs={jobs}
+        jobs={activeJobs}
         surveyResponses={surveyResponses}
         courses={curriculumCourses}
         alignmentLabels={alignmentLabels}
         onAnalyticsSaved={onAnalyticsSaved}
         onSaveEmployabilityPredictions={onSaveEmployabilityPredictions}
-      />
-      <CurriculumDataPanel
-        alumni={verifiedAlumni}
-        courses={curriculumCourses}
-        alignmentLabels={alignmentLabels}
-        onAddCourse={onAddCurriculumCourse}
-        onRemoveCourse={onRemoveCurriculumCourse}
-        onSaveAlignmentLabel={onSaveAlignmentLabel}
       />
       {analyticsRuns.length > 0 && (
         <section style={{ marginTop: 18 }}>

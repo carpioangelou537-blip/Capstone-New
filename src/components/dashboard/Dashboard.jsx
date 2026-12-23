@@ -16,6 +16,10 @@ import SurveyFormPanel from "../panels/SurveyFormPanel";
 import JobAlignmentPanel from "../panels/JobAlignmentPanel";
 import CareerToolsPanel from "../panels/CareerToolsPanel";
 import EventsAlumniPanel from "../panels/EventsAlumniPanel";
+import AnalyticsPanel from "../panels/AnalyticsPanel";
+import ReportsPanel from "../panels/ReportsPanel";
+import CurriculumDataPanel from "../panels/CurriculumDataPanel";
+import AdminActivityLogsPanel from "../panels/AdminActivityLogsPanel";
 import ProfileModal from "../modals/ProfileModal";
 import SurveyModal from "../modals/SurveyModal";
 
@@ -28,6 +32,11 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
     surveyResponses,
     skillsHistory,
     verificationDocuments,
+    adminActivityLogs,
+    analyticsRuns,
+    curriculumCourses,
+    alignmentLabels,
+    employabilityPredictions,
     actions,
   } = domain;
   const safeMe = me || {
@@ -125,16 +134,20 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, me, surveyDismissed]);
 
-  function handleSurveySubmit(data) {
-    if (!safeMe) return;
-    actions.submitSurvey(data);
+  async function handleSurveySubmit(data) {
+    if (!safeMe) return false;
+    const saved = await actions.submitSurvey(data);
+    if (!saved) return false;
     goToFeature(data.employed === "Unemployed" ? "Career Tools" : "Job Alignment");
+    return true;
   }
 
-  function handleModalSubmit(data) {
-    handleSurveySubmit(data);
+  async function handleModalSubmit(data) {
+    const saved = await handleSurveySubmit(data);
+    if (!saved) return false;
     setSurveyModalOpen(false);
     setSurveyDismissed(true);
+    return true;
   }
 
   function goToFeature(title) {
@@ -156,16 +169,18 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
   const pendingVerifications = alumni.filter((a) => a.verificationStatus === "pending").length;
   const verifiedCount = alumni.filter((a) => a.verificationStatus === "verified").length;
   const totalRsvps = events.reduce((sum, e) => sum + (e.rsvpCount ?? e.rsvps.length), 0);
-  const matchedJobs = jobs.filter((j) =>
-    j.skills.some((s) => safeMe.skills.some((ms) => String(ms).toLowerCase() === String(s).toLowerCase()))
-  ).length;
+  const activeJobCount = jobs.filter((job) => job.isActive !== false).length;
+  const matchedJobs = jobs.filter((job) => job.isActive !== false
+    && job.skills.some((skill) => safeMe.skills.some((mySkill) => (
+      String(mySkill).toLowerCase() === String(skill).toLowerCase()
+    )))).length;
 
   const STATS = {
     admin: [
       { label: "Total alumni", value: String(alumni.length), icon: "users" },
       { label: "Pending verifications", value: String(pendingVerifications), icon: "shield" },
       { label: "Verified alumni", value: String(verifiedCount), icon: "check" },
-      { label: "Open job postings", value: String(jobs.length), icon: "brief" },
+      { label: "Open job postings", value: String(activeJobCount), icon: "brief" },
     ],
     alumni: [
       { label: "Profile completeness", value: `${Math.min(100, 30 + safeMe.skills.length * 15 + (safeMe.surveyCompleted ? 25 : 0))}%`, icon: "id" },
@@ -185,7 +200,7 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
       if (title === "View Alumni Information") return alumni.length;
       if (title === "View Survey Results") return surveyedCount;
       if (title === "Manage Notifications") return unreadNotificationCount;
-      if (title === "Career Tools & Job Postings") return jobs.length;
+      if (title === "Career Tools & Job Postings") return activeJobCount;
       if (title === "Manage Event Posting") return totalRsvps;
     } else {
       if (title === "Job Alignment" || title === "Career Tools") return matchedJobs;
@@ -198,6 +213,7 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
   const mySurveyHistory = surveyResponses
     .filter((response) => response.userId && response.userId === safeMe.userId)
     .sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
+  const myEmployabilityPrediction = employabilityPredictions.find((prediction) => prediction.userId === safeMe.userId);
 
   function renderPanel(title) {
     if (role === "admin") {
@@ -214,7 +230,14 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
             />
           );
         case "Manage User Accounts":
-          return <ManageUsersPanel alumni={alumni} onAdd={actions.addAlumni} onRemove={actions.removeAlumni} />;
+          return (
+            <ManageUsersPanel
+              alumni={alumni}
+              onAdd={actions.addAlumni}
+              onUpdate={actions.updateAlumni}
+              onRemove={actions.removeAlumni}
+            />
+          );
         case "View Alumni Information":
           return <AlumniInfoPanel alumni={alumni} skillsHistory={skillsHistory} verificationDocuments={verificationDocuments} />;
         case "View Survey Results":
@@ -229,7 +252,50 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
             />
           );
         case "Career Tools & Job Postings":
-          return <JobsAdminPanel jobs={jobs} onAdd={actions.addJob} onRemove={actions.removeJob} />;
+          return (
+            <JobsAdminPanel
+              jobs={jobs}
+              onAdd={actions.addJob}
+              onUpdate={actions.updateJob}
+              onToggleActive={actions.toggleJobActive}
+            />
+          );
+        case "AI Analytics":
+          return (
+            <AnalyticsPanel
+              alumni={alumni}
+              jobs={jobs}
+              surveyResponses={surveyResponses}
+              analyticsRuns={analyticsRuns}
+              curriculumCourses={curriculumCourses}
+              alignmentLabels={alignmentLabels}
+              onAnalyticsSaved={actions.addAnalyticsRun}
+              onSaveEmployabilityPredictions={actions.saveEmployabilityPredictions}
+            />
+          );
+        case "Reports & Exports":
+          return (
+            <ReportsPanel
+              alumni={alumni}
+              jobs={jobs}
+              surveyResponses={surveyResponses}
+              alignmentLabels={alignmentLabels}
+            />
+          );
+        case "Manage Curriculum":
+          return (
+            <CurriculumDataPanel
+              alumni={alumni}
+              courses={curriculumCourses}
+              alignmentLabels={alignmentLabels}
+              onAddCourse={actions.addCurriculumCourse}
+              onUpdateCourse={actions.updateCurriculumCourse}
+              onRemoveCourse={actions.removeCurriculumCourse}
+              onSaveAlignmentLabel={actions.saveAlignmentLabel}
+            />
+          );
+        case "Activity Log":
+          return <AdminActivityLogsPanel adminActivityLogs={adminActivityLogs} alumni={alumni} />;
         case "Manage Event Posting":
           return (
             <EventsAdminPanel
@@ -251,7 +317,16 @@ export default function Dashboard({ role, name, me, email, domain, onLogout }) {
       case "Job Alignment":
         return <JobAlignmentPanel me={safeMe} alumni={alumni} surveyResponses={surveyResponses} />;
       case "Career Tools":
-        return <CareerToolsPanel jobs={jobs} />;
+        return (
+          <CareerToolsPanel
+            jobs={jobs}
+            alumni={alumni}
+            courses={curriculumCourses}
+            surveyResponses={surveyResponses}
+            currentAlumnus={safeMe}
+            employabilityPrediction={myEmployabilityPrediction}
+          />
+        );
       case "Events & Activities":
         return <EventsAlumniPanel events={events} onRsvp={actions.rsvpEvent} />;
       default:

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { STYLES } from "./styles/global";
-import { uid, todayString } from "./lib/utils";
+import { isHttpLink, uid, todayString } from "./lib/utils";
 import { PROGRAM_OPTIONS } from "./lib/constants";
 import * as api from "./lib/supabaseService";
 import { hasSupabaseEnv } from "./supabaseClient";
@@ -30,15 +30,6 @@ function userRole(u) {
   return u?.app_metadata?.role === "admin" ? "admin" : "alumni";
 }
 
-function isHttpLink(link) {
-  if (!link) return true;
-  try {
-    return ["http:", "https:"].includes(new URL(link).protocol);
-  } catch {
-    return false;
-  }
-}
-
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [page, setPage] = useState(() => (
@@ -65,12 +56,20 @@ export default function App() {
     skillsHistory,
     adminActivityLogs,
     verificationDocuments,
+    aiAnalyticsRuns,
+    curriculumCourses,
+    alignmentLabels,
+    employabilityPredictions,
     setAlumni,
     setJobs,
     setEvents,
     setNotifications,
     setSurveyResponses,
     setAdminActivityLogs,
+    setAiAnalyticsRuns,
+    setCurriculumCourses,
+    setAlignmentLabels,
+    setEmployabilityPredictions,
     dbStatus,
     alumniReady,
     alumniLoadError,
@@ -171,6 +170,11 @@ export default function App() {
     const id = uid();
     setToasts((t) => [...t, { id, text }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2800);
+  }
+
+  function reportActionError(action, error) {
+    console.error(`${action} failed.`, error);
+    addToast(`${action} failed: ${error.message || "database request failed."}`);
   }
 
   async function handleVerificationDocumentUpload(file, documentType) {
@@ -366,19 +370,34 @@ export default function App() {
   }
 
   const actions = {
-    updateSelf(patch) {
+    async updateSelf(patch) {
       const { email, ...profilePatch } = patch;
       const savedPatch = { ...profilePatch, ...(email === user?.email ? { email } : {}) };
-      setAlumni((list) => list.map((a) => (a.isSelf || (me && a.userId === me.userId) ? { ...a, ...savedPatch } : a)));
-      if (me) api.updateAlumnus(me.id, savedPatch).catch(() => {});
-      if (email && email !== user?.email) {
-        api.updateAuthEmail(email).then(({ error }) => {
-          addToast(error ? "Profile saved, but the email change could not be started." : "Check your inbox to confirm the new email address.");
-        }).catch(() => addToast("Profile saved, but the email change could not be started."));
+      if (user && !me?.id) {
+        addToast("Could not save your profile because no linked alumni record was found.");
+        return false;
       }
+      try {
+        if (me && user) await api.updateAlumnus(me.id, savedPatch);
+      } catch (error) {
+        reportActionError("Could not save your profile", error);
+        return false;
+      }
+      if (email && email !== user?.email) {
+        try {
+          const result = await api.updateAuthEmail(email);
+          if (result.error) throw result.error;
+          addToast("Profile saved. Check your inbox to confirm the new email address.");
+        } catch (error) {
+          console.error("Profile saved, but the email change could not be started.", error);
+          addToast("Profile saved, but the email change could not be started.");
+        }
+      }
+      setAlumni((list) => list.map((a) => (a.isSelf || (me && a.userId === me.userId) ? { ...a, ...savedPatch } : a)));
       addToast("Profile updated.");
+      return true;
     },
-    submitSurvey({ employed, jobTitle, companyName, businessName, years, skills }) {
+    async submitSurvey({ employed, jobTitle, companyName, businessName, years, skills }) {
       const patch = {
         employed,
         jobTitle: jobTitle || "",
@@ -388,34 +407,50 @@ export default function App() {
         skills,
         surveyCompleted: true,
       };
-      setAlumni((list) => list.map((a) => (a.isSelf || (me && a.userId === me.userId) ? { ...a, ...patch } : a)));
-      if (me) {
-        api.updateAlumnus(me.id, patch).catch(() => {});
-        const now = new Date().toISOString();
-        const surveyRow = {
-          id: uid(),
-          userId: me.userId,
-          employed,
-          jobTitle: jobTitle || "",
-          companyName: companyName || "",
-          businessName: businessName || "",
-          years: years || "",
-          skills,
-          submittedAt: now,
-          updatedAt: now,
-        };
-        setSurveyResponses((list) => [surveyRow, ...list]);
-        api
-          .insertSurveyResponse(surveyRow)
-          .then((row) => setSurveyResponses((list) => list.map((s) => (s.id === surveyRow.id ? { ...s, id: row.id } : s))))
-          .catch(() => {});
-        api
-          .insertSkillsHistory({ id: uid(), userId: me.userId, skills, snapshotDate: todayString() })
-          .catch(() => {});
+      if (!me?.userId) {
+        addToast("Your account is not linked to an alumni record. Contact the Alumni Affairs Office.");
+        return false;
       }
-      addToast("Survey submitted — thanks for the update!");
+      const now = new Date().toISOString();
+      const surveyRow = {
+        id: uid(),
+        userId: me.userId,
+        employed,
+        jobTitle: jobTitle || "",
+        companyName: companyName || "",
+        businessName: businessName || "",
+        years: years || "",
+        skills,
+        submittedAt: now,
+        updatedAt: now,
+      };
+      let savedResponse;
+      try {
+        savedResponse = await api.insertSurveyResponse(surveyRow);
+      } catch (error) {
+        reportActionError("Could not save your survey response", error);
+        return false;
+      }
+      setSurveyResponses((list) => [savedResponse, ...list.filter((item) => item.id !== savedResponse.id)]);
+      setAlumni((list) => list.map((a) => (a.userId === me.userId ? { ...a, ...patch } : a)));
+      const followUpErrors = [];
+      try {
+        await api.updateAlumnus(me.id, patch);
+      } catch (error) {
+        console.error("The survey response was saved, but the alumni profile could not be synchronized.", error);
+        followUpErrors.push("profile synchronization");
+      }
+      try {
+        await api.insertSkillsHistory({ id: uid(), userId: me.userId, skills, snapshotDate: todayString() });
+      } catch (error) {
+        console.error("The survey response was saved, but skills history could not be recorded.", error);
+        followUpErrors.push("skills history");
+      }
+      if (followUpErrors.length) addToast(`Survey saved; ${followUpErrors.join(" and ")} could not be updated.`);
+      else addToast("Survey submitted — thanks for the update!");
+      return true;
     },
-    logAdmin(action, detail) {
+    async logAdmin(action, detail) {
       const rec = {
         id: uid(),
         adminUserId: user ? user.id : null,
@@ -423,12 +458,16 @@ export default function App() {
         detail: detail || "",
         createdAt: new Date().toISOString(),
       };
-      setAdminActivityLogs((list) => [rec, ...list]);
-      api.insertActivityLog(rec).catch(() => {});
+      try {
+        const saved = await api.insertActivityLog(rec);
+        setAdminActivityLogs((list) => [saved, ...list]);
+      } catch (error) {
+        console.error("Could not save the admin activity log.", error);
+        addToast("The change succeeded, but its activity log could not be saved.");
+      }
     },
-    addAlumni({ name: n, program: prog, gradYear }) {
+    async addAlumni({ name: n, program: prog, gradYear }) {
       const record = {
-        id: uid(),
         name: n,
         program: prog,
         gradYear,
@@ -443,21 +482,42 @@ export default function App() {
         verificationStatus: "verified",
         isSelf: false,
       };
-      setAlumni((list) => [...list, record]);
-      api
-        .insertAlumnus(record)
-        .then((row) => {
-          setAlumni((list) => list.map((a) => (a.id === record.id ? { ...a, id: row.id } : a)));
-        })
-        .catch(() => {});
-      actions.logAdmin("added_alumnus", n);
+      let saved;
+      try {
+        saved = await api.insertAlumnus(record);
+      } catch (error) {
+        reportActionError("Could not add the alumnus", error);
+        return false;
+      }
+      setAlumni((list) => [...list, saved]);
+      await actions.logAdmin("added_alumnus", n);
       addToast("Alumnus added to the directory.");
+      return true;
     },
-    removeAlumni(id) {
+    async updateAlumni(id, patch) {
+      try {
+        const saved = await api.updateAlumnus(id, patch);
+        setAlumni((list) => list.map((person) => (person.id === id ? { ...person, ...saved } : person)));
+        await actions.logAdmin("updated_alumnus", saved.name);
+        addToast("Alumni record updated.");
+        return true;
+      } catch (error) {
+        reportActionError("Could not update the alumni record", error);
+        return false;
+      }
+    },
+    async removeAlumni(id) {
       const target = alumni.find((a) => a.id === id);
+      try {
+        await api.deleteAlumnus(id);
+      } catch (error) {
+        reportActionError("Could not remove the alumni record", error);
+        return false;
+      }
       setAlumni((list) => list.filter((a) => a.id !== id));
-      api.deleteAlumnus(id).catch(() => {});
-      actions.logAdmin("removed_alumnus", target ? target.name : "");
+      await actions.logAdmin("removed_alumnus", target ? target.name : "");
+      addToast("Alumni record removed.");
+      return true;
     },
     async approveAlumni(id) {
       const alumnus = alumni.find((a) => a.id === id);
@@ -472,7 +532,7 @@ export default function App() {
       }
 
       setAlumni((list) => list.map((a) => (a.id === id ? { ...a, verificationStatus: "verified" } : a)));
-      actions.logAdmin("approved_alumnus", alumnus.name);
+      await actions.logAdmin("approved_alumnus", alumnus.name);
 
       if (!alumnus.email) {
         addToast("Alumnus approved, but no email address is available for notification.");
@@ -488,48 +548,156 @@ export default function App() {
         addToast(`Alumnus approved, but the email could not be sent: ${error.message || "email service request failed."}`);
       }
     },
-    rejectAlumni(id) {
+    async rejectAlumni(id) {
       const alumnus = alumni.find((a) => a.id === id);
+      try {
+        await api.updateAlumnus(id, { verificationStatus: "rejected" });
+      } catch (error) {
+        reportActionError("Could not reject the account", error);
+        return false;
+      }
       setAlumni((list) => list.map((a) => (a.id === id ? { ...a, verificationStatus: "rejected" } : a)));
-      api.updateAlumnus(id, { verificationStatus: "rejected" }).catch(() => {});
-      actions.logAdmin("rejected_alumnus", alumnus ? alumnus.name : "");
+      await actions.logAdmin("rejected_alumnus", alumnus ? alumnus.name : "");
       addToast("Alumnus registration rejected.");
+      return true;
     },
-    addJob(job) {
-      const record = { id: uid(), ...job };
-      setJobs((list) => [record, ...list]);
-      api
-        .insertJob(record)
-        .then((row) => {
-          setJobs((list) => list.map((j) => (j.id === record.id ? { ...j, id: row.id } : j)));
-        })
-        .catch(() => {});
-      actions.logAdmin("published_job", job.title);
+    async addJob(job) {
+      if (!isHttpLink(job.link)) {
+        addToast("Please enter a valid job link starting with http:// or https://.");
+        return false;
+      }
+      try {
+        const saved = await api.insertJob({ ...job, isActive: true });
+        setJobs((list) => [saved, ...list]);
+      } catch (error) {
+        reportActionError("Could not publish the job posting", error);
+        return false;
+      }
+      await actions.logAdmin("published_job", job.title);
       addToast("Job posting published to alumni.");
+      return true;
     },
-    removeJob(id) {
+    async updateJob(id, changes) {
+      if (!isHttpLink(changes.link)) {
+        addToast("Please enter a valid job link starting with http:// or https://.");
+        return false;
+      }
       const target = jobs.find((j) => j.id === id);
-      setJobs((list) => list.filter((j) => j.id !== id));
-      api.deleteJob(id).catch(() => {});
-      actions.logAdmin("removed_job", target ? target.title : "");
+      try {
+        const saved = await api.updateJob(id, changes);
+        setJobs((list) => list.map((job) => (job.id === id ? saved : job)));
+      } catch (error) {
+        reportActionError("Could not update the job posting", error);
+        return false;
+      }
+      await actions.logAdmin("updated_job", target?.title || changes.title);
+      addToast("Job posting updated.");
+      return true;
     },
-    addEvent(ev) {
-      const record = { id: uid(), rsvps: [], legacyRsvps: [], rsvpResponses: [], rsvpCount: 0, myRsvp: null, ...ev };
-      setEvents((list) => [record, ...list]);
-      api
-        .insertEvent(record)
-        .then((row) => {
-          setEvents((list) => list.map((e) => (e.id === record.id ? { ...e, id: row.id } : e)));
-        })
-        .catch(() => {});
-      actions.logAdmin("published_event", ev.title);
+    async toggleJobActive(id) {
+      const target = jobs.find((job) => job.id === id);
+      if (!target) return false;
+      const isActive = target.isActive === false;
+      try {
+        const saved = await api.updateJob(id, { ...target, isActive });
+        setJobs((list) => list.map((job) => (job.id === id ? saved : job)));
+      } catch (error) {
+        reportActionError(`Could not ${isActive ? "activate" : "deactivate"} the job posting`, error);
+        return false;
+      }
+      await actions.logAdmin(isActive ? "activated_job" : "deactivated_job", target.title);
+      addToast(isActive ? "Job posting activated." : "Job posting deactivated.");
+      return true;
+    },
+    addAnalyticsRun(run) {
+      setAiAnalyticsRuns((list) => [run, ...list.filter((item) => item.id !== run.id)]);
+    },
+    async saveEmployabilityPredictions(runId, predictions) {
+      try {
+        const saved = await api.upsertEmployabilityPredictions(runId, predictions);
+        setEmployabilityPredictions((list) => [
+          ...saved,
+          ...list.filter((item) => !saved.some((record) => record.userId === item.userId)),
+        ]);
+      } catch (error) {
+        reportActionError("Could not save employability estimates", error);
+        throw error;
+      }
+    },
+    async addCurriculumCourse(course) {
+      try {
+        const saved = await api.insertCurriculumCourse({ ...course, createdBy: user?.id || null });
+        setCurriculumCourses((list) => [...list, saved]);
+        await actions.logAdmin("added_curriculum_course", saved.title);
+        addToast("Curriculum course saved.");
+        return saved;
+      } catch (error) {
+        reportActionError("Could not save the curriculum course", error);
+        throw error;
+      }
+    },
+    async updateCurriculumCourse(id, course) {
+      try {
+        const saved = await api.updateCurriculumCourse(id, course);
+        setCurriculumCourses((list) => list.map((item) => (item.id === id ? saved : item)));
+        await actions.logAdmin("updated_curriculum_course", saved.title);
+        addToast("Curriculum course updated.");
+        return saved;
+      } catch (error) {
+        reportActionError("Could not update the curriculum course", error);
+        throw error;
+      }
+    },
+    async removeCurriculumCourse(id) {
+      const course = curriculumCourses.find((item) => item.id === id);
+      try {
+        await api.deleteCurriculumCourse(id);
+        setCurriculumCourses((list) => list.filter((item) => item.id !== id));
+        await actions.logAdmin("removed_curriculum_course", course?.title || "");
+        addToast("Curriculum course removed.");
+      } catch (error) {
+        reportActionError("Could not remove the curriculum course", error);
+        throw error;
+      }
+    },
+    async saveAlignmentLabel(userId, label) {
+      try {
+        const saved = await api.upsertAlumniAlignmentLabel(userId, label, user?.id);
+        setAlignmentLabels((list) => [saved, ...list.filter((item) => item.userId !== userId)]);
+        await actions.logAdmin("saved_alignment_label", label);
+        addToast("Manual alignment label saved.");
+        return saved;
+      } catch (error) {
+        reportActionError("Could not save the alignment label", error);
+        throw error;
+      }
+    },
+    async addEvent(ev) {
+      const record = { rsvps: [], legacyRsvps: [], rsvpResponses: [], rsvpCount: 0, myRsvp: null, ...ev };
+      let saved;
+      try {
+        saved = await api.insertEvent(record);
+      } catch (error) {
+        reportActionError("Could not publish the event", error);
+        return false;
+      }
+      setEvents((list) => [{ ...record, id: saved.id }, ...list]);
+      await actions.logAdmin("published_event", ev.title);
       addToast("Event posted to alumni.");
+      return true;
     },
-    removeEvent(id) {
+    async removeEvent(id) {
       const target = events.find((e) => e.id === id);
+      try {
+        await api.deleteEvent(id);
+      } catch (error) {
+        reportActionError("Could not remove the event", error);
+        return false;
+      }
       setEvents((list) => list.filter((e) => e.id !== id));
-      api.deleteEvent(id).catch(() => {});
-      actions.logAdmin("removed_event", target ? target.title : "");
+      await actions.logAdmin("removed_event", target ? target.title : "");
+      addToast("Event removed.");
+      return true;
     },
     async rsvpEvent(eventId) {
       const current = events.find((e) => e.id === eventId);
@@ -673,6 +841,10 @@ export default function App() {
     skillsHistory,
     adminActivityLogs,
     verificationDocuments,
+    analyticsRuns: aiAnalyticsRuns,
+    curriculumCourses,
+    alignmentLabels,
+    employabilityPredictions,
     actions,
   };
 

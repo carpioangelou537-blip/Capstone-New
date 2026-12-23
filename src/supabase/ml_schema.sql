@@ -15,7 +15,7 @@ alter table public.jobs
 alter table public.events
   add column if not exists description text not null default '';
 
--- The app reads job descriptions from jobs; signed-in users can manage them
--- under the same policies used by the existing job-posting feature.
+-- The app reads active job descriptions publicly; job mutations are limited
+-- to accounts with the trusted admin role.
 grant select on public.jobs to anon, authenticated;
 grant insert, update, delete on public.jobs to authenticated;

@@ -149,6 +149,7 @@ function rowToAlumnus(row) {
   return {
     id: row.id,
     userId: row.user_id,
+    role: row.role || "alumni",
     name: row.full_name,
     email: row.email || "",
     program: row.program,
@@ -179,6 +180,8 @@ function jobToRow(rec) {
     description: rec.description || "",
     skills: rec.skills || [],
     link: rec.link || "",
+    employment_type: rec.employmentType || "Not specified",
+    is_active: rec.isActive !== false,
   };
 }
 
@@ -190,6 +193,8 @@ function rowToJob(row) {
     description: row.description || "",
     skills: Array.isArray(row.skills) ? row.skills : [],
     link: row.link || "",
+    employmentType: row.employment_type || "Not specified",
+    isActive: row.is_active !== false,
   };
 }
 
@@ -368,7 +373,7 @@ export async function fetchAlumni(userId, isAdmin = false) {
     "is_self",
     "created_at",
   ].join(",");
-  const makeQuery = () => supabase.from(TABLES.alumni).select(columns);
+  const makeQuery = () => supabase.from(TABLES.alumni).select(columns).neq("role", "admin");
 
   if (!isAdmin && userId) {
     const { data, error } = await makeQuery().eq("user_id", userId).limit(1);
@@ -410,13 +415,14 @@ export async function findUnlinkedAlumnusByName(name) {
   return data ? rowToAlumnus(data) : null;
 }
 
-export async function fetchJobs() {
+export async function fetchJobs(isAdmin = false) {
   const { data, error } = await supabase
     .from(TABLES.jobs)
     .select("*")
     .order("created_at", { ascending: false });
   if (error) throw error;
-  return (data || []).map(rowToJob);
+  const jobs = (data || []).map(rowToJob);
+  return isAdmin ? jobs : jobs.filter((job) => job.isActive);
 }
 
 export async function fetchEvents() {
@@ -464,20 +470,24 @@ export async function fetchNotifications() {
   return (data || []).map(rowToNotification);
 }
 
-export async function fetchSurveyResponses() {
-  const { data, error } = await supabase
+export async function fetchSurveyResponses(userId, isAdmin = false) {
+  let query = supabase
     .from(TABLES.surveyResponses)
     .select("*")
     .order("updated_at", { ascending: false });
+  if (!isAdmin) query = query.eq("user_id", userId);
+  const { data, error } = await query;
   if (error) throw error;
   return (data || []).map(rowToSurvey);
 }
 
-export async function fetchSkillsHistory() {
-  const { data, error } = await supabase
+export async function fetchSkillsHistory(userId, isAdmin = false) {
+  let query = supabase
     .from(TABLES.skillsHistory)
     .select("*")
     .order("snapshot_date", { ascending: false });
+  if (!isAdmin) query = query.eq("user_id", userId);
+  const { data, error } = await query;
   if (error) throw error;
   return (data || []).map(rowToSkills);
 }
@@ -495,7 +505,8 @@ export async function fetchAdminActivityLogs() {
   const { data, error } = await supabase
     .from(TABLES.adminActivityLogs)
     .select("*")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(500);
   if (error) throw error;
   return (data || []).map(rowToActivity);
 }
@@ -558,7 +569,7 @@ export async function fetchAiAnalyticsRuns() {
     .from(TABLES.aiAnalyticsRuns)
     .select("id,analysis_mode,sample_count,source_counts,analysis_data,created_at")
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(500);
   if (error) throw error;
   return (data || []).map((row) => ({
     id: row.id,
@@ -656,15 +667,19 @@ export async function insertAiAnalyticsRun(run) {
 export async function fetchAll({ userId, isAdmin = false, onAlumniLoaded } = {}) {
   const resources = [
     ["alumni", () => fetchAlumni(userId, isAdmin)],
-    ["jobs", fetchJobs],
+    ["jobs", () => fetchJobs(isAdmin)],
     ["events", fetchEvents],
     ["eventResponses", () => fetchEventResponses(userId, isAdmin)],
     ["eventRsvpCounts", fetchEventRsvpCounts],
     ["notifications", fetchNotifications],
-    ["surveyResponses", fetchSurveyResponses],
-    ["skillsHistory", fetchSkillsHistory],
-    ["adminActivityLogs", fetchAdminActivityLogs],
+    ["surveyResponses", () => fetchSurveyResponses(userId, isAdmin)],
+    ["skillsHistory", () => fetchSkillsHistory(userId, isAdmin)],
+    ...(isAdmin ? [["adminActivityLogs", fetchAdminActivityLogs]] : []),
     ["verificationDocuments", () => fetchVerificationDocuments(userId, isAdmin)],
+    ...(isAdmin ? [["aiAnalyticsRuns", fetchAiAnalyticsRuns]] : []),
+    ["curriculumCourses", fetchCurriculumCourses],
+    ...(isAdmin ? [["alignmentLabels", fetchAlumniAlignmentLabels]] : []),
+    ["employabilityPredictions", () => fetchEmployabilityPredictions(userId, isAdmin)],
   ];
   const results = await Promise.all(resources.map(async ([name, fetchResource]) => {
     try {
@@ -727,7 +742,7 @@ export async function updateAlumnus(id, patch) {
     .select()
     .single();
   if (error) throw error;
-  return data;
+  return rowToAlumnus(data);
 }
 
 export async function insertAlumnus(rec) {
@@ -737,7 +752,7 @@ export async function insertAlumnus(rec) {
     .select()
     .single();
   if (error) throw error;
-  return data;
+  return rowToAlumnus(data);
 }
 
 export async function insertCurriculumCourse(course) {
@@ -753,6 +768,22 @@ export async function insertCurriculumCourse(course) {
 export async function deleteCurriculumCourse(id) {
   const { error } = await supabase.from(TABLES.curriculumCourses).delete().eq("id", id);
   if (error) throw error;
+}
+
+export async function updateCurriculumCourse(id, course) {
+  const { data, error } = await supabase
+    .from(TABLES.curriculumCourses)
+    .update({
+      title: course.title,
+      program: course.program,
+      description: course.description || "",
+      competencies: course.competencies || [],
+    })
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw error;
+  return rowToCurriculumCourse(data);
 }
 
 export async function upsertAlumniAlignmentLabel(userId, label, adminUserId) {
@@ -780,7 +811,18 @@ export async function insertJob(rec) {
     .select()
     .single();
   if (error) throw error;
-  return data;
+  return rowToJob(data);
+}
+
+export async function updateJob(id, rec) {
+  const { data, error } = await supabase
+    .from(TABLES.jobs)
+    .update(jobToRow(rec))
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw error;
+  return rowToJob(data);
 }
 
 export async function deleteJob(id) {
